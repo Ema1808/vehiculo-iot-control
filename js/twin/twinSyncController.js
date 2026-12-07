@@ -78,6 +78,7 @@ export class TwinSyncController {
     this.lastHttpAccepted = null;
     this.lastWsSignature = null;
     this.lastWsTimestamp = 0;
+    this.lastWsEventTs = 0;
     this.lastWsSequence = -1;
     this.lastEventMeta = {
       stage: "ESPERA",
@@ -98,6 +99,7 @@ export class TwinSyncController {
     this.lastWsSignature = null;
     this.lastWsSequence = -1;
     this.lastWsTimestamp = 0;
+    this.lastWsEventTs = 0;
     this._emitState();
   }
 
@@ -346,13 +348,11 @@ export class TwinSyncController {
 
     const tipo = event.tipo;
     if (tipo === "DEMO_FIN" || tipo === "DEMO_CANCELADA") {
-      if (this.opMode === OP_MODES.REAL) {
-        this.kinematics.stopImmediate();
-      }
+      this.kinematics.stopImmediate();
       this.lastEventMeta = {
         stage: "WSS_RECIBIDO",
         command: "DETENER",
-        poseLabel: "Pose estimada (sin sensores físicos)",
+        poseLabel: this.opMode === OP_MODES.DEMO ? "Simulación DEMO local" : "Pose estimada (sin sensores físicos)",
         detail: `WSS ${tipo}: detención visual`
       };
       this._emitTelemetry();
@@ -379,17 +379,20 @@ export class TwinSyncController {
       return { applied: false, reason: `Comando WSS desconocido (${event.id_comando})` };
     }
 
-    const eventTs = event.timestamp ? Date.parse(event.timestamp) : now;
-    const signature = `${tipo}:${this.vehicleId}:${idCmd}:${event.origen || ""}:${event.timestamp || ""}`;
+    const eventTs = event.timestamp ? Date.parse(event.timestamp) : NaN;
+    const signature = `${tipo}:${this.vehicleId}:${idCmd}:${event.orden ?? ""}:${event.origen || ""}:${event.timestamp || ""}`;
     if (signature === this.lastWsSignature && now - this.lastWsTimestamp < 200) {
       return { applied: false, reason: "Evento WSS duplicado ignorado" };
     }
-    if (Number.isFinite(eventTs) && this.lastWsTimestamp > 0 && eventTs + 5000 < this.lastWsTimestamp) {
+    if (Number.isFinite(eventTs) && this.lastWsEventTs > 0 && eventTs + 5000 < this.lastWsEventTs) {
       return { applied: false, reason: "Evento WSS obsoleto por marca de tiempo" };
     }
 
     this.lastWsSignature = signature;
     this.lastWsTimestamp = now;
+    if (Number.isFinite(eventTs)) {
+      this.lastWsEventTs = Math.max(this.lastWsEventTs, eventTs);
+    }
 
     // 4. Correlacion con ultima aceptacion HTTP
     const correlated = Boolean(
@@ -398,8 +401,8 @@ export class TwinSyncController {
       now - this.lastHttpAccepted.timestamp <= 15000
     );
 
-    // 5. En REAL, la animacion del Gemelo Digital responde UNICAMENTE a eventos WSS validos
-    if (this.opMode === OP_MODES.REAL) {
+    // 5. En REAL anima a partir de eventos WSS validos; las rutinas DEMO_MOVIMIENTO siempre animan el gemelo 3D
+    if (this.opMode === OP_MODES.REAL || tipo === "DEMO_MOVIMIENTO") {
       const durationMs = Number(event.duracion_ms) || (canonical === "DETENER" ? 0 : 2500);
       this.kinematics.applyCommand(canonical, durationMs);
     }
@@ -407,7 +410,9 @@ export class TwinSyncController {
     this.lastEventMeta = {
       stage: correlated ? "WSS_CORRELACIONADO" : "WSS_RECIBIDO",
       command: canonical,
-      poseLabel: this.opMode === OP_MODES.DEMO ? "Simulación DEMO local" : "Pose estimada (sin sensores físicos)",
+      poseLabel: tipo === "DEMO_MOVIMIENTO"
+        ? "Rutina DEMO (WSS en vivo)"
+        : (this.opMode === OP_MODES.DEMO ? "Simulación DEMO local" : "Pose estimada (sin sensores físicos)"),
       detail: `WSS ${tipo}: ${canonical} [ID #${idCmd}] (${event.origen || "remoto"})${correlated ? " · Correlacionado HTTP" : ""}`
     };
     this._emitTelemetry();

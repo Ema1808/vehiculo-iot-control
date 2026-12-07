@@ -138,6 +138,40 @@ async function run() {
     );
   }
 
+  // 8. Rutina DEMO_MOVIMIENTO via WSS anima el gemelo 3D incluso en modo DEMO Local y detiene en DEMO_FIN
+  {
+    const { kin, ctrl } = createHarness();
+    // Modo DEMO por defecto; reloj servidor adelantado/atrasado respecto al cliente
+    const step1 = ctrl.handleWsEvent({
+      tipo: "DEMO_MOVIMIENTO",
+      id_vehiculo: 1,
+      id_comando: 1,
+      comando: "AVANZAR",
+      orden: 1,
+      duracion_ms: 2000,
+      timestamp: "2026-01-01T10:00:00Z"
+    }, 500000);
+    const active1 = kin.activeCommand;
+
+    const step2 = ctrl.handleWsEvent({
+      tipo: "DEMO_MOVIMIENTO",
+      id_vehiculo: 1,
+      id_comando: 5,
+      comando: "SUBIR_BRAZO",
+      orden: 2,
+      duracion_ms: 1500,
+      timestamp: "2026-01-01T10:00:02Z"
+    }, 502000);
+    const active2 = kin.activeCommand;
+
+    ctrl.handleWsEvent({ tipo: "DEMO_FIN", id_vehiculo: 1 }, 504000);
+    assert(
+      "8. Rutina DEMO_MOVIMIENTO anima el gemelo 3D en DEMO Local (sin fallo por desfase horario) y detiene en DEMO_FIN",
+      step1.applied && active1 === "AVANZAR" && step2.applied && active2 === "SUBIR_BRAZO" && kin.activeCommand === "DETENER",
+      `s1=${step1.applied}/${active1}, s2=${step2.applied}/${active2}, end=${kin.activeCommand}`
+    );
+  }
+
   let passed = 0;
   console.log("=== PRUEBAS UNITARIAS FASE 2: SINCRONIZACION WSS Y CONTROL MULTIMODAL ===");
   for (const r of results) {

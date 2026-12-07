@@ -58,6 +58,10 @@ class App {
     this.twinViewer = null;
     this.showPivots = false;
 
+    // Gemelo Digital 3D en Monitoreo (siempre sincronizado con telemetria WSS en vivo)
+    this.monKinematics = new ExcavatorKinematics(EXCAVATOR_SPEC);
+    this.monTwinViewer = null;
+
     // Adaptadores multimodales (Gestos 5.1, Giroscopio 5.2, IA Voz 5.3)
     this.gyroAdapter = new GyroscopeInputAdapter({
       onCommand: (src, cmd, opts) => this.twinSync.submitInputCommand(src, cmd, opts),
@@ -153,6 +157,7 @@ class App {
     this._initDigitalTwin();
     this._bindGlobalEvents();
     this._bindTwinAndMultimodalEvents();
+    this._bindMonitorTwinEvents();
     this._bindAuthEvents();
     this._setupWebSocket();
     await this._loadInitialData();
@@ -281,6 +286,60 @@ class App {
         this.twinSync.triggerEmergencyStop("PANTALLA_OCULTA");
       }
     });
+  }
+
+  _initMonitorTwinIfNeeded() {
+    if (this.monTwinViewer?.isReady) return;
+    const viewport = document.getElementById("mon-twin-viewport");
+    if (!viewport) return;
+    this.monTwinViewer = new DigitalTwinViewer(viewport, this.monKinematics, {
+      spec: EXCAVATOR_SPEC,
+      onFrameStats: ({ fps, snapshot }) => {
+        const fpsBadge = document.getElementById("mon-twin-fps-badge");
+        if (fpsBadge) fpsBadge.textContent = `${fps} FPS`;
+        const metrics = document.getElementById("mon-twin-pose-metrics");
+        if (metrics) {
+          const p = snapshot.pose;
+          metrics.textContent =
+            `X: ${(p.x * 100).toFixed(1)} cm · Z: ${(p.z * 100).toFixed(1)} cm · Rumbo: ${p.headingDeg.toFixed(0)}° · Cabina: ${p.turretYawDeg.toFixed(0)}° · Brazo: ${p.boomPitchDeg.toFixed(0)}°`;
+        }
+      }
+    });
+    this.monTwinViewer.init();
+  }
+
+  _bindMonitorTwinEvents() {
+    document.querySelectorAll("[data-mon-cam]").forEach((btn) => {
+      btn.addEventListener("click", () => this.monTwinViewer?.setCameraPreset(btn.dataset.monCam));
+    });
+    document.getElementById("btn-mon-zoom-in")?.addEventListener("click", () => this.monTwinViewer?.zoom(0.84));
+    document.getElementById("btn-mon-zoom-out")?.addEventListener("click", () => this.monTwinViewer?.zoom(1.18));
+    document.getElementById("btn-mon-reset")?.addEventListener("click", () => {
+      this.monKinematics.reset();
+      this.monTwinViewer?.setCameraPreset("iso");
+    });
+    document.getElementById("btn-mon-fullscreen")?.addEventListener("click", () => {
+      this.monTwinViewer?.toggleFullscreen(document.getElementById("mon-twin-card-wrapper"));
+    });
+  }
+
+  _applyMonitorWsMovement(data) {
+    if (!data) return;
+    if (data.id_vehiculo != null && Number(data.id_vehiculo) !== Number(CONFIG.VEHICLE_ID)) return;
+
+    const idToCmd = {
+      1: "AVANZAR", 2: "RETROCEDER", 3: "GIRAR_IZQUIERDA", 4: "GIRAR_DERECHA",
+      5: "SUBIR_BRAZO", 6: "BAJAR_BRAZO", 7: "GIRAR_CARRO_IZQ", 8: "GIRAR_CARRO_DER",
+      9: "DETENER", 25: "LUCES", 26: "SONIDO"
+    };
+    const cmd = idToCmd[Number(data.id_comando)] || String(data.comando || "DETENER").toUpperCase();
+    const dur = Number(data.duracion_ms) || (cmd === "DETENER" ? 0 : 2500);
+    this.monKinematics.applyCommand(cmd, dur);
+
+    const lbl = document.getElementById("mon-twin-last-event");
+    if (lbl) {
+      lbl.textContent = `WSS en vivo: ${cmd} [ID #${data.id_comando ?? "--"}] (${data.origen || "remoto"})`;
+    }
   }
 
   _stopAuxiliaryInputAdapters() {
@@ -672,6 +731,7 @@ class App {
       this.statusPanel.setActionMessage(`📡 En vivo: ${comando} (#${codigo})`, "TELEMETRÍA", "bg-primary");
       this.monitoringView.handleWsMovimiento(data);
       this.twinSync.handleWsEvent(data);
+      this._applyMonitorWsMovement(data);
     });
 
     wsClient.on("DEMO_INICIO", data => {
@@ -682,18 +742,21 @@ class App {
       this.demoController.onDemoStep(data);
       this.monitoringView.handleWsDemoMovimiento(data);
       this.twinSync.handleWsEvent(data);
+      this._applyMonitorWsMovement(data);
     });
 
     wsClient.on("DEMO_FIN", data => {
       this.demoController.onDemoEnd();
       this.monitoringView.handleWsDemoFin();
       this.twinSync.handleWsEvent({ ...(data || {}), tipo: "DEMO_FIN", id_vehiculo: CONFIG.VEHICLE_ID });
+      this.monKinematics.stopImmediate();
     });
 
     wsClient.on("DEMO_CANCELADA", data => {
       this.demoController.onDemoCancel();
       this.monitoringView.handleWsDemoFin();
       this.twinSync.handleWsEvent({ ...(data || {}), tipo: "DEMO_CANCELADA", id_vehiculo: CONFIG.VEHICLE_ID });
+      this.monKinematics.stopImmediate();
     });
 
     wsClient.connect();
@@ -701,10 +764,20 @@ class App {
 
   handleViewChange(viewName) {
     if (viewName === "control") {
+      this.monTwinViewer?.pause();
+      this.twinViewer?.resume();
       setTimeout(() => this.twinViewer?.resize(), 50);
     } else if (viewName === "monitoreo") {
+      this.twinViewer?.pause();
       this.monitoringView.loadAll();
+      setTimeout(() => {
+        this._initMonitorTwinIfNeeded();
+        this.monTwinViewer?.resume();
+        this.monTwinViewer?.resize();
+      }, 60);
     } else if (viewName === "administracion") {
+      this.twinViewer?.pause();
+      this.monTwinViewer?.pause();
       this.adminView.load();
     }
   }

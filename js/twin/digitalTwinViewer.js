@@ -30,6 +30,7 @@ export class DigitalTwinViewer {
     this.followVehicle = true;
 
     this._rafId = null;
+    this._isPaused = false;
     this._lastTime = 0;
     this._fpsFrames = 0;
     this._fpsAccumSec = 0;
@@ -185,7 +186,24 @@ export class DigitalTwinViewer {
     }
   }
 
+  pause() {
+    this._isPaused = true;
+    if (this._rafId) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+  }
+
+  resume() {
+    if (!this.isReady) return;
+    if (!this._isPaused && this._rafId) return;
+    this._isPaused = false;
+    this._lastTime = performance.now();
+    this._loop(this._lastTime);
+  }
+
   _loop(now) {
+    if (this._isPaused) return;
     this._rafId = requestAnimationFrame((t) => this._loop(t));
     const rawDtSec = (now - this._lastTime) / 1000;
     const dtSec = Math.min(Math.max(rawDtSec, 0), this.spec.speeds.maxDeltaSec);

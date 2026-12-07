@@ -380,6 +380,47 @@
     <!-- ========================================== -->
     <div id="view-monitoreo" class="view-panel d-none" role="tabpanel" aria-labelledby="tab-monitoreo" aria-hidden="true">
       <div class="row g-2">
+
+        <!-- GEMELO DIGITAL 3D EN MONITOREO (SINCRONIZADO EN VIVO CON WSS) -->
+        <div class="col-12">
+          <div id="mon-twin-card-wrapper" class="control-card p-2 rounded-4 border border-secondary shadow">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+              <div class="d-flex align-items-center gap-1 flex-wrap">
+                <span class="badge bg-info text-dark font-monospace">
+                  <i class="bi bi-box me-1"></i> GEMELO 3D EN MONITOREO · 970 TOP
+                </span>
+                <span id="mon-twin-pose-badge" class="badge bg-primary font-monospace">Pose estimada (WSS en vivo)</span>
+                <span id="mon-twin-fps-badge" class="badge bg-dark border border-secondary text-info font-monospace">-- FPS</span>
+              </div>
+              <span id="mon-twin-last-event" class="text-info font-monospace small text-truncate" style="font-size: 0.72rem; max-width: 48%;">
+                Esperando telemetría WSS...
+              </span>
+            </div>
+
+            <div class="position-relative">
+              <div id="mon-twin-viewport" class="twin-viewport" aria-label="Visor 3D de Monitoreo en vivo">
+                <div class="d-flex align-items-center justify-content-center h-100 text-secondary font-monospace small">
+                  Inicializando Gemelo Digital 3D de Monitoreo...
+                </div>
+              </div>
+              <div class="twin-toolbar d-flex flex-wrap gap-1">
+                <button class="btn btn-xs btn-dark border-secondary" data-mon-cam="iso" title="Vista 3/4">3/4</button>
+                <button class="btn btn-xs btn-dark border-secondary" data-mon-cam="front" title="Vista Frontal">Frente</button>
+                <button class="btn btn-xs btn-dark border-secondary" data-mon-cam="side" title="Vista Lateral">Lateral</button>
+                <button class="btn btn-xs btn-dark border-secondary" data-mon-cam="top" title="Vista Superior">Arriba</button>
+                <button class="btn btn-xs btn-dark border-secondary" id="btn-mon-zoom-in" title="Acercar">+</button>
+                <button class="btn btn-xs btn-dark border-secondary" id="btn-mon-zoom-out" title="Alejar">−</button>
+                <button class="btn btn-xs btn-dark border-secondary" id="btn-mon-reset" title="Reiniciar pose">Reset</button>
+                <button class="btn btn-xs btn-dark border-secondary" id="btn-mon-fullscreen" title="Pantalla completa"><i class="bi bi-arrows-fullscreen"></i></button>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-1 font-monospace" style="font-size: 0.7rem;">
+              <span id="mon-twin-pose-metrics" class="text-secondary">X: 0.0 cm · Z: 0.0 cm · Rumbo: 0° · Cabina: 0° · Brazo: 44°</span>
+              <span class="text-secondary">Sincronizado con todos los orígenes (Voz / Sensores / Gestos / Control)</span>
+            </div>
+          </div>
+        </div>
         
         <!-- TARJETA DESTACADA: ÚLTIMO MOVIMIENTO / ESTADO -->
         <div class="col-12 col-lg-5">

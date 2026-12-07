@@ -146,3 +146,64 @@ La aplicación cuenta con 3 indicadores independientes en el encabezado:
 1. **Canal WSS (`#lbl-status-ws`):** Verifica el socket activo del navegador (`En línea`, `Reconectando`, `Desconectado`).
 2. **Servidor AWS (`#lbl-status-api`):** Verifica la disponibilidad de la API REST en Amazon EC2 (`Disponible`, `Comprobando`, `No disponible`).
 3. **Base RDS (`#lbl-status-rds`):** Diagnóstico reportado por el backend sobre la conexión a MySQL en Amazon RDS (`Disponible`, `No disponible`, `Sin verificar`).
+
+
+---
+
+## 6. Gemelo Digital 3D e Integración Multimodal en `CONTROL`
+
+Se integró un **Gemelo Digital 3D** directamente dentro de la vista **Control** (sin crear una aplicación independiente ni modificar las 21 APIs ni Amazon RDS), modelado a **escala métrica real 1:1** (`1 unidad = 1 metro`) a partir de las fotografías y especificaciones de la **Mini Excavadora física `970 TOP / TRUCK`** (`17.0 cm × 4.5 cm × 8.0 cm`, giro real `310° = ±155°`, cabina blanca con rejilla protectora y baliza LED superior, carrocería amarillo ocre, orugas de goma independientes, 4 pistones hidráulicos dinámicos y cucharón de aleación metálica de 5 dientes).
+
+### 6.1 Árbol de Módulos del Gemelo Digital (ES6+ / SOLID)
+```text
+vehiculo-iot-control/
+├── twin-phase1-validator.html           # Inspector de Fase 1 (6 vistas ortogonales, pivotes y BBox real)
+├── js/twin/
+│   ├── excavatorSpec.js                 # Dimensiones 1:1, pivotes, límites reales (±155°) y supuestos
+│   ├── excavatorKinematics.js           # Motor cinemático puro (diferencial, anti-interpenetración, dt ≤ 50 ms)
+│   ├── excavatorModelBuilder.js         # Réplica Three.js PBR (970 TOP) con 4 pistones y orugas animadas
+│   ├── digitalTwinViewer.js             # Visor Three.js (OrbitControls, sombras, cámaras, zoom, FPS, fullscreen)
+│   ├── twinSyncController.js            # Coordinador central: 4 entradas, DEMO/REAL, WSS dedup sin replay
+│   └── inputAdapters.js                 # Adaptadores integrados: Gestos (5.1), Giroscopio (5.2), IA Voz (5.3)
+└── tests/
+    ├── twin-kinematics.test.js          # 8 pruebas unitarias de cinemática y límites
+    └── twin-sync.test.js                # 7 pruebas unitarias de WSS, seguridad y control multimodal
+```
+
+### 6.2 Tabla de Medidas, Desviaciones y Supuestos Declarados
+
+| Componente | Medida real | Modelo 3D | Desviación | Origen |
+| :--- | :---: | :---: | :---: | :--- |
+| Largo total (reposo) | 17.0 cm | 16.9 cm | −0.1 cm | Foto técnica directa (*Tamaño del producto*) |
+| Ancho total (orugas) | 4.5 cm | 4.5 cm | 0.0 cm | Foto técnica directa (*Tamaño del producto*) |
+| Alto total (reposo) | 8.0 cm | 8.0 cm | 0.0 cm | Foto técnica directa (*Tamaño del producto*) |
+| Giro total de cabina | 310° (±155°) | 310° | 0.0° | Foto técnica directa (*310° Rotation*) |
+| Oruga / Cabina / Brazos / Cucharón | 7.2 / 6.8 / 7.4 / 4.8 / 2.5 cm | Igual | 0.0 cm | Supuesto proporcional (fotogrametría vistas 1–5) |
+
+> **Supuestos declarados:** Las vistas trasera pura, superior pura e inferior pura se derivaron por continuidad; las velocidades iniciales son calibrables en **DEMO**; y al no existir encoders físicos en el vehículo real, en modo **REAL** toda pose mostrada se etiqueta explícitamente como **`Pose estimada (sin sensores físicos)`**.
+
+### 6.3 Tabla Real de Movimientos (Catálogo Amazon RDS `id_vehiculo = 1`)
+
+| ID RDS | Comando | Efecto en el Gemelo Digital 3D |
+| :---: | :--- | :--- |
+| **1** | `AVANZAR` | Desplazamiento longitudinal `+Z` y avance sincronizado de ambas bandas de goma |
+| **2** | `RETROCEDER` | Desplazamiento `-Z` y retroceso sincronizado de ambas bandas de goma |
+| **3** | `GIRAR_IZQUIERDA` | Giro diferencial del chasis `+Yaw` (oruga izq atrás, oruga der adelante) |
+| **4** | `GIRAR_DERECHA` | Giro diferencial del chasis `-Yaw` (oruga izq adelante, oruga der atrás) |
+| **5** | `SUBIR_BRAZO` | Elevación acoplada de boom/stick/cucharón + extensión dinámica de 4 pistones |
+| **6** | `BAJAR_BRAZO` | Descenso acoplado con protección anti-interpenetración sobre el suelo (`y ≥ 2 mm`) |
+| **7** | `GIRAR_CARRO_IZQ` | Rotación de plataforma/cabina a la izquierda con tope real `+155°` |
+| **8** | `GIRAR_CARRO_DER` | Rotación de plataforma/cabina a la derecha con tope real `−155°` |
+| **9** | `DETENER` | Parada prioritaria inmediata (desarma REAL y detiene la cinemática) |
+| **25** | `LUCES` | Enciende/apaga la baliza LED amarilla superior de la cabina blanca |
+| **26** | `SONIDO` | Alterna el sonido sintetizado de motor en el navegador |
+
+### 6.4 Seguridad Operativa y Pruebas
+- **Una sola entrada activa a la vez:** Selector exclusivo (`Joystick` | `Gestos` | `Giroscopio` | `IA Voz`) que ejecuta **STOP** automáticamente al cambiar de modalidad y exige confirmación explícita para propuestas de voz.
+- **DEMO vs REAL:** Inicia en **`DEMO Local`** (cero escrituras a AWS/RDS). El modo **`REAL`** inicia **desarmado**, exige confirmar *Watchdog / Sin hardware* y canal **WSS** activo, distingue aceptación HTTP 200 de evento WSS recibido, deduplica eventos, ignora obsoletos, desarma y solicita STOP ante pérdida WSS o pantalla oculta, y nunca hace *replay* al reconectar.
+- **Pruebas unitarias ejecutadas (15 / 15 PASS):**
+  ```powershell
+  node tests/twin-kinematics.test.js   # 8 / 8 PASS
+  node tests/twin-sync.test.js         # 7 / 7 PASS
+  ```
+- **Publicación en GitHub Pages:** https://ema1808.github.io/vehiculo-iot-control/

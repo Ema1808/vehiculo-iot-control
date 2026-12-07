@@ -12,6 +12,15 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <!-- Estilos Personalizados -->
   <link rel="stylesheet" href="./css/styles.css">
+  <!-- Three.js ES Modules (Gemelo Digital 3D) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body class="d-flex flex-column min-vh-100 bg-dark text-light select-none">
 
@@ -95,13 +104,144 @@
   <main class="container-fluid flex-grow-1 py-2 px-2">
 
     <!-- ========================================== -->
-    <!-- VISTA 1: CONTROL (CABINA DUAL JOYSTICK)    -->
+    <!-- VISTA 1: CONTROL + GEMELO DIGITAL 3D       -->
     <!-- ========================================== -->
     <div id="view-control" class="view-panel" role="tabpanel" aria-labelledby="tab-control">
       <div class="row g-2 justify-content-center align-items-stretch">
-        
+
+        <!-- GEMELO DIGITAL 3D (RÉPLICA 970 TOP / TRUCK A ESCALA 1:1) -->
+        <div class="col-12 col-xl-10">
+          <div id="twin-card-wrapper" class="control-card p-2 rounded-4 border border-secondary shadow">
+            <!-- Encabezado de Modo DEMO / REAL + Seguridad -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+              <div class="d-flex align-items-center gap-1 flex-wrap">
+                <span class="badge bg-info text-dark font-monospace">
+                  <i class="bi bi-box me-1"></i> GEMELO 3D · 970 TOP
+                </span>
+                <span id="twin-pose-badge" class="badge bg-secondary font-monospace">Simulación DEMO local</span>
+                <span id="twin-fps-badge" class="badge bg-dark border border-secondary text-info font-monospace">-- FPS</span>
+              </div>
+
+              <!-- Control de Modo DEMO (local) vs REAL (desarmado por defecto) -->
+              <div class="d-flex align-items-center gap-1 flex-wrap">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Modo operativo DEMO o REAL">
+                  <button id="btn-mode-demo" type="button" class="btn btn-info text-dark fw-bold">DEMO Local</button>
+                  <button id="btn-mode-real" type="button" class="btn btn-outline-success fw-bold">REAL (AWS)</button>
+                </div>
+                <button id="btn-arm-real" type="button" class="btn btn-sm btn-outline-warning fw-bold d-none">
+                  <i class="bi bi-shield-lock me-1"></i> Armar REAL
+                </button>
+                <div id="box-watchdog-check" class="form-check form-switch mb-0 ms-1 small font-monospace d-none" title="Confirmación de seguridad requerida antes de armar REAL">
+                  <input class="form-check-input" type="checkbox" id="chk-watchdog-ok">
+                  <label class="form-check-label text-warning" for="chk-watchdog-ok" style="font-size: 0.68rem;">Watchdog / Sin HW OK</label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Escenario WebGL Three.js + Controles de Cámara -->
+            <div class="position-relative">
+              <div id="twin-viewport" class="twin-viewport" aria-label="Visor 3D del Gemelo Digital">
+                <div class="d-flex align-items-center justify-content-center h-100 text-secondary font-monospace small">
+                  Cargando Gemelo Digital 3D (970 TOP)...
+                </div>
+              </div>
+
+              <!-- Barra flotante de cámara, zoom y pantalla completa -->
+              <div class="twin-toolbar d-flex flex-wrap gap-1">
+                <button class="btn btn-xs btn-dark border-secondary" data-twin-cam="iso" title="Vista 3/4">3/4</button>
+                <button class="btn btn-xs btn-dark border-secondary" data-twin-cam="front" title="Vista Frontal">Frente</button>
+                <button class="btn btn-xs btn-dark border-secondary" data-twin-cam="side" title="Vista Lateral">Lateral</button>
+                <button class="btn btn-xs btn-dark border-secondary" data-twin-cam="top" title="Vista Superior">Arriba</button>
+                <button class="btn btn-xs btn-dark border-secondary" id="btn-twin-zoom-in" title="Acercar">+</button>
+                <button class="btn btn-xs btn-dark border-secondary" id="btn-twin-zoom-out" title="Alejar">−</button>
+                <button class="btn btn-xs btn-dark border-secondary" id="btn-twin-pivots" title="Mostrar pivotes">Ejes</button>
+                <button class="btn btn-xs btn-dark border-secondary" id="btn-twin-reset" title="Reiniciar pose">Reset</button>
+                <button class="btn btn-xs btn-dark border-secondary" id="btn-twin-fullscreen" title="Pantalla completa"><i class="bi bi-arrows-fullscreen"></i></button>
+              </div>
+            </div>
+
+            <!-- Telemetría cinemática y estado del último evento -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mt-2 font-monospace" style="font-size: 0.7rem;">
+              <span id="twin-pose-metrics" class="text-secondary">X: 0.0 cm · Z: 0.0 cm · Rumbo: 0° · Cabina: 0° · Brazo: 44°</span>
+              <span id="twin-last-event" class="text-info text-truncate" style="max-width: 52%;">Listo en modo DEMO local</span>
+            </div>
+
+            <!-- Selector Exclusivo de Entrada Activa (4 modalidades — STOP automático al cambiar) -->
+            <div class="mt-2 pt-2 border-top border-secondary">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                <small class="text-secondary font-monospace text-uppercase" style="font-size: 0.68rem;">
+                  Entrada activa (una a la vez · STOP al cambiar):
+                </small>
+                <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Selector de modalidad de entrada">
+                  <button type="button" class="btn btn-primary fw-semibold" data-input-mode="JOYSTICK"><i class="bi bi-joystick me-1"></i>Joystick</button>
+                  <button type="button" class="btn btn-outline-secondary fw-semibold" data-input-mode="GESTOS"><i class="bi bi-hand-index-thumb me-1"></i>Gestos</button>
+                  <button type="button" class="btn btn-outline-secondary fw-semibold" data-input-mode="GIROSCOPIO"><i class="bi bi-phone-flip me-1"></i>Giroscopio</button>
+                  <button type="button" class="btn btn-outline-secondary fw-semibold" data-input-mode="VOZ_IA"><i class="bi bi-mic-fill me-1"></i>IA Voz</button>
+                </div>
+              </div>
+
+              <!-- Subpanel GESTOS (5.1) -->
+              <div id="subpanel-GESTOS" class="input-subpanel d-none p-2 mt-1 rounded bg-black border border-secondary">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <video id="twin-gesture-video" class="rounded border border-secondary" width="120" height="90" autoplay playsinline muted></video>
+                  <div class="flex-grow-1 small font-monospace">
+                    <div class="d-flex gap-2 mb-1">
+                      <button id="btn-gesture-toggle" type="button" class="btn btn-sm btn-outline-info fw-bold">Activar Cámara</button>
+                      <span id="lbl-gesture-status" class="text-secondary align-self-center" style="font-size: 0.7rem;">Cámara inactiva</span>
+                    </div>
+                    <small class="text-secondary d-block" style="font-size: 0.66rem;">Palma: Avanzar/Giro · Gesto "L": Retroceder · Índice: Brazo · Puño: STOP</small>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Subpanel GIROSCOPIO IMU (5.2) -->
+              <div id="subpanel-GIROSCOPIO" class="input-subpanel d-none p-2 mt-1 rounded bg-black border border-secondary font-monospace">
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                  <button id="btn-gyro-toggle" type="button" class="btn btn-sm btn-outline-info fw-bold">Activar IMU</button>
+                  <button id="btn-gyro-cal" type="button" class="btn btn-sm btn-outline-secondary">Calibrar</button>
+                  <span id="lbl-gyro-telemetry" class="text-info small">ΔP: 0° · ΔR: 0° · ΔY: 0°</span>
+                </div>
+                <button id="btn-gyro-deadman" type="button" class="btn btn-sm btn-outline-warning w-100 fw-bold py-2 touch-action-none">
+                  MANTÉN PRESIONADO (HOMBRE MUERTO) PARA MOVER CON GIROSCOPIO
+                </button>
+                <small id="lbl-gyro-status" class="text-secondary d-block mt-1" style="font-size: 0.66rem;">Sensores inactivos.</small>
+              </div>
+
+              <!-- Subpanel IA POR VOZ (5.3 con confirmación explícita en CONTROL) -->
+              <div id="subpanel-VOZ_IA" class="input-subpanel d-none p-2 mt-1 rounded bg-black border border-secondary font-monospace">
+                <div class="row g-1 align-items-center mb-2">
+                  <div class="col-12 col-sm-5">
+                    <button id="btn-voice-record" type="button" class="btn btn-sm btn-primary w-100 fw-bold">
+                      <i class="bi bi-mic-fill me-1"></i> Grabar Voz (máx. 8 s)
+                    </button>
+                  </div>
+                  <div class="col-6 col-sm-3">
+                    <select id="sel-voice-provider" class="form-select form-select-sm bg-dark text-light border-secondary">
+                      <option value="groq">Groq</option>
+                      <option value="gemini">Gemini</option>
+                    </select>
+                  </div>
+                  <div class="col-6 col-sm-4">
+                    <input id="inp-voice-token" type="password" class="form-control form-control-sm bg-dark text-light border-secondary" placeholder="VOICE_API_TOKEN">
+                  </div>
+                </div>
+                <div id="lbl-voice-status" class="text-secondary small mb-1" style="font-size: 0.7rem;">Servicio: /ai-voice · La IA propone y exige confirmación.</div>
+                <div id="box-voice-proposal" class="d-none p-2 rounded bg-dark border border-info">
+                  <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-1">
+                    <span id="lbl-voice-proposal-text" class="text-light small fw-bold">--</span>
+                    <div class="d-flex gap-1">
+                      <button id="btn-voice-confirm" type="button" class="btn btn-xs btn-success fw-bold">Confirmar</button>
+                      <button id="btn-voice-cancel" type="button" class="btn btn-xs btn-outline-danger">Cancelar</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- JOYSTICK 1 (IZQUIERDA): CONTROL DIRECCIONAL -->
-        <div class="col-6 col-md-5 col-lg-4">
+        <div class="col-6 col-md-5 col-lg-5" id="panel-joy-drive">
           <div class="control-card p-2 rounded-4 border border-secondary text-center shadow h-100 d-flex flex-column justify-content-between">
             <div class="d-flex justify-content-between align-items-center mb-1">
               <span class="badge bg-primary text-uppercase" style="font-size: 0.65rem;"><i class="bi bi-arrows-move me-1"></i> Dirección</span>
@@ -128,11 +268,11 @@
           </div>
         </div>
 
-        <!-- JOYSTICK 2 (DERECHA): ACTUADORES (BRAZO Y PALA) -->
-        <div class="col-6 col-md-5 col-lg-4">
+        <!-- JOYSTICK 2 (DERECHA): ACTUADORES (BRAZO Y CABINA 310°) -->
+        <div class="col-6 col-md-5 col-lg-5" id="panel-joy-act">
           <div class="control-card p-2 rounded-4 border border-secondary text-center shadow h-100 d-flex flex-column justify-content-between">
             <div class="d-flex justify-content-between align-items-center mb-1">
-              <span class="badge bg-warning text-dark text-uppercase" style="font-size: 0.65rem;"><i class="bi bi-tools me-1"></i> Brazo y Pala</span>
+              <span class="badge bg-warning text-dark text-uppercase" style="font-size: 0.65rem;"><i class="bi bi-tools me-1"></i> Brazo y Cabina</span>
               <small class="text-secondary font-monospace fw-bold" id="lbl-joystick-act-dir" style="font-size: 0.65rem;">NEUTRAL</small>
             </div>
 
@@ -141,8 +281,8 @@
               <div id="joystick-act-base" class="joystick-base joystick-act-base">
                 <div class="joystick-guide-label guide-up" title="Subir Brazo"><i class="bi bi-arrow-up-circle-fill text-info"></i></div>
                 <div class="joystick-guide-label guide-down" title="Bajar Brazo"><i class="bi bi-arrow-down-circle-fill text-info"></i></div>
-                <div class="joystick-guide-label guide-left" title="Abrir Pala"><i class="bi bi-arrows-expand text-warning"></i></div>
-                <div class="joystick-guide-label guide-right" title="Cerrar Pala"><i class="bi bi-arrows-collapse text-warning"></i></div>
+                <div class="joystick-guide-label guide-left" title="Girar Cabina Izquierda"><i class="bi bi-arrow-counterclockwise text-warning"></i></div>
+                <div class="joystick-guide-label guide-right" title="Girar Cabina Derecha"><i class="bi bi-arrow-clockwise text-warning"></i></div>
                 <div id="joystick-act-knob" class="joystick-knob joystick-knob-act">
                   <i class="bi bi-tools"></i>
                 </div>
@@ -151,13 +291,13 @@
 
             <div class="text-secondary mt-1 font-monospace" style="font-size: 0.62rem; line-height: 1.2;">
               <span class="d-block text-truncate text-info">▲ Subir · ▼ Bajar Brazo</span>
-              <span class="d-block text-truncate text-warning">◄ Abrir · ► Cerrar Pala</span>
+              <span class="d-block text-truncate text-warning">◄ Cabina Izq · ► Cabina Der</span>
             </div>
           </div>
         </div>
 
         <!-- FILA DE PARADA DE EMERGENCIA Y CONTROLES AUXILIARES -->
-        <div class="col-12 col-md-10 col-lg-8">
+        <div class="col-12 col-xl-10">
           <div class="control-card p-2 rounded-4 border border-secondary shadow">
             
             <!-- BOTONES AUXILIARES: LUZ Y SONIDO -->

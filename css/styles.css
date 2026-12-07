@@ -216,3 +216,42 @@ body {
 .shadow-glow-amber {
   box-shadow: 0 0 12px rgba(245, 158, 11, 0.8) !important;
 }
+
+/* --- GEMELO DIGITAL 3D INTEGRADO EN CONTROL --- */
+.twin-viewport {
+  width: 100%;
+  height: 300px;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: #0b1120;
+}
+
+#twin-card-wrapper:fullscreen {
+  padding: 1rem !important;
+  background: #070b14;
+  overflow-y: auto;
+}
+
+#twin-card-wrapper:fullscreen .twin-viewport {
+  height: calc(100vh - 210px);
+}
+
+.twin-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+}
+
+.btn-xs {
+  padding: 0.15rem 0.42rem;
+  font-size: 0.68rem;
+  line-height: 1.25;
+}
+
+@media (max-width: 576px) {
+  .twin-viewport {
+    height: 210px;
+  }
+}

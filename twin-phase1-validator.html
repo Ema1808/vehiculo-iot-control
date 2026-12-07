@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fase 1 — Validador 6 Vistas · Gemelo Digital 970 TOP</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <style>
+    body { background: #070b14; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+    #viewport { width: 100%; height: 520px; border-radius: 0.75rem; overflow: hidden; border: 1px solid #334155; background: #0b1120; }
+    .panel { background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 0.75rem; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="p-3">
+  <div class="container-fluid" style="max-width: 1400px;">
+    <header class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary">
+      <div>
+        <h1 class="h5 fw-bold mb-0 text-uppercase">Fase 1 · Validación de Modelo 3D y Cinemática — Excavadora 970 TOP</h1>
+        <small class="text-secondary font-monospace">Escala métrica real 1:1 (17.0 × 4.5 × 8.0 cm · Giro 310° · 4 Pistones) · Previo a Fase 2</small>
+      </div>
+      <span id="bbox-badge" class="badge bg-info text-dark font-monospace">Calculando envolvente...</span>
+    </header>
+
+    <div class="row g-3">
+      <div class="col-12 col-lg-8">
+        <div id="viewport"></div>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          <button class="btn btn-sm btn-outline-info" data-view="iso">Isométrica 3/4</button>
+          <button class="btn btn-sm btn-outline-light" data-view="front">1. Frontal</button>
+          <button class="btn btn-sm btn-outline-light" data-view="back">2. Trasera</button>
+          <button class="btn btn-sm btn-outline-light" data-view="left">3. Lateral Izq (Cabina)</button>
+          <button class="btn btn-sm btn-outline-light" data-view="right">4. Lateral Der (Brazo)</button>
+          <button class="btn btn-sm btn-outline-light" data-view="top">5. Superior</button>
+          <button class="btn btn-sm btn-outline-light" data-view="bottom">6. Inferior</button>
+        </div>
+      </div>
+
+      <div class="col-12 col-lg-4 d-flex flex-column gap-3">
+        <div class="panel p-3">
+          <h2 class="h6 text-uppercase text-info font-monospace mb-2">Prueba de Movimientos (Orugas, Cabina y Brazo)</h2>
+
+          <!-- Cruceta de orugas: Adelante, Retroceder, Izquierda, Derecha -->
+          <div class="d-grid gap-1 mb-2" style="grid-template-columns: repeat(3, 1fr);">
+            <div></div>
+            <button class="btn btn-sm btn-primary fw-bold" data-move="AVANZAR">▲ Adelante</button>
+            <div></div>
+            <button class="btn btn-sm btn-primary fw-bold" data-move="GIRAR_IZQUIERDA">◀ Izquierda</button>
+            <button class="btn btn-sm btn-danger fw-bold" id="btn-stop-move">■ STOP</button>
+            <button class="btn btn-sm btn-primary fw-bold" data-move="GIRAR_DERECHA">Derecha ▶</button>
+            <div></div>
+            <button class="btn btn-sm btn-primary fw-bold" data-move="RETROCEDER">▼ Retroceder</button>
+            <div></div>
+          </div>
+
+          <div class="row g-1 mb-2">
+            <div class="col-6"><button class="btn btn-sm btn-outline-info w-100" data-move="GIRAR_CARRO_IZQ">↺ Cabina Izq</button></div>
+            <div class="col-6"><button class="btn btn-sm btn-outline-info w-100" data-move="GIRAR_CARRO_DER">↻ Cabina Der</button></div>
+            <div class="col-6"><button class="btn btn-sm btn-outline-warning w-100" data-move="SUBIR_BRAZO">⬆ Subir Brazo</button></div>
+            <div class="col-6"><button class="btn btn-sm btn-outline-warning w-100" data-move="BAJAR_BRAZO">⬇ Bajar Brazo</button></div>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center font-monospace small text-secondary">
+            <span id="lbl-pose-live" style="font-size: 0.68rem;">X: 0.0 cm · Z: 0.0 cm · Rumbo: 0°</span>
+            <div class="form-check form-switch mb-0" style="font-size: 0.68rem;">
+              <input class="form-check-input" type="checkbox" id="chk-follow" checked>
+              <label class="form-check-label" for="chk-follow">Seguir cámara</label>
+            </div>
+          </div>
+          <div id="lbl-limit-hit" class="text-warning font-monospace mt-1" style="font-size: 0.68rem;"></div>
+        </div>
+
+        <div class="panel p-3">
+          <h2 class="h6 text-uppercase text-info font-monospace mb-2">Prueba de Pivotes y Articulaciones</h2>
+
+          <div class="mb-2">
+            <label class="form-label small font-monospace d-flex justify-content-between mb-0">
+              <span>Giro Cabina (310° reales):</span><span id="lbl-yaw">0°</span>
+            </label>
+            <input id="sl-yaw" type="range" class="form-range" min="-155" max="155" value="0" step="1">
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small font-monospace d-flex justify-content-between mb-0">
+              <span>Brazo Principal (Boom):</span><span id="lbl-boom">44°</span>
+            </label>
+            <input id="sl-boom" type="range" class="form-range" min="12" max="68" value="44" step="1">
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small font-monospace d-flex justify-content-between mb-0">
+              <span>Brazo Secundario (Stick):</span><span id="lbl-stick">-18°</span>
+            </label>
+            <input id="sl-stick" type="range" class="form-range" min="-55" max="35" value="-18" step="1">
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small font-monospace d-flex justify-content-between mb-0">
+              <span>Cucharón Aleación (5 dientes):</span><span id="lbl-bucket">-15°</span>
+            </label>
+            <input id="sl-bucket" type="range" class="form-range" min="-75" max="55" value="-15" step="1">
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            <div class="form-check form-switch small font-monospace">
+              <input class="form-check-input" type="checkbox" id="chk-pivots" checked>
+              <label class="form-check-label" for="chk-pivots">Ver ejes y pivotes</label>
+            </div>
+            <div class="form-check form-switch small font-monospace">
+              <input class="form-check-input" type="checkbox" id="chk-lights" checked>
+              <label class="form-check-label" for="chk-lights">Baliza LED</label>
+            </div>
+            <button id="btn-reset" class="btn btn-sm btn-outline-warning ms-auto">Pose Inicial</button>
+          </div>
+        </div>
+
+        <div class="panel p-3">
+          <h2 class="h6 text-uppercase text-info font-monospace mb-2">Medidas y Desviaciones</h2>
+          <div class="table-responsive">
+            <table class="table table-dark table-sm font-monospace mb-0" style="font-size: 0.7rem;">
+              <thead>
+                <tr><th>Pieza</th><th>Real</th><th>3D</th><th>Δ</th></tr>
+              </thead>
+              <tbody id="tbl-measures"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { EXCAVATOR_SPEC } from "./js/twin/excavatorSpec.js";
+    import { ExcavatorKinematics } from "./js/twin/excavatorKinematics.js";
+    import { buildExcavatorModel } from "./js/twin/excavatorModelBuilder.js";
+
+    const container = document.getElementById("viewport");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+
+    const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.002, 5.0);
+    camera.position.set(-0.18, 0.12, 0.19);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0.035, 0.02);
+
+    // Iluminacion PBR y suelo de referencia en centimetros
+    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.1));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
+    keyLight.position.set(0.25, 0.45, 0.3);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.65);
+    rimLight.position.set(-0.25, 0.2, -0.25);
+    scene.add(rimLight);
+
+    const grid = new THREE.GridHelper(1.20, 60, 0x38bdf8, 0x1e293b); // 1 cuadro = 2 cm exactos (área 1.2 m × 1.2 m)
+    scene.add(grid);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.4, 1.4),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.0005;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const kin = new ExcavatorKinematics(EXCAVATOR_SPEC);
+    const model = buildExcavatorModel(THREE, EXCAVATOR_SPEC);
+    scene.add(model.root);
+    model.setShowPivots(true);
+    kin.pose.lightsOn = true;
+    model.applyPose(kin.pose);
+
+    // Medicion real de BoundingBox del modelo 3D generado en pose inicial
+    const box = new THREE.Box3().setFromObject(model.root);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    document.getElementById("bbox-badge").textContent =
+      `BBox 3D real: ${(size.z * 100).toFixed(1)} cm (L) × ${(size.x * 100).toFixed(1)} cm (A) × ${(size.y * 100).toFixed(1)} cm (H)`;
+
+    // Poblar tabla de medidas
+    const tbody = document.getElementById("tbl-measures");
+    for (const row of EXCAVATOR_SPEC.measurementsTable) {
+      const tr = document.createElement("tr");
+      const u = row.unit || "cm";
+      tr.innerHTML = `<td>${row.part}</td><td>${row.targetCm} ${u}</td><td>${row.modelCm} ${u}</td><td>${row.diffCm >= 0 ? "+" : ""}${row.diffCm} ${u}</td>`;
+      tbody.appendChild(tr);
+    }
+
+    // Camaras de las 6 vistas ortogonales + 3/4
+    const VIEWS = {
+      iso:    { pos: [-0.17, 0.11, 0.17], target: [0, 0.035, 0.025] },
+      front:  { pos: [0, 0.045, 0.24],    target: [0, 0.035, 0.02] },
+      back:   { pos: [0, 0.045, -0.22],   target: [0, 0.035, 0.0] },
+      left:   { pos: [-0.23, 0.05, 0.03], target: [0, 0.035, 0.03] },
+      right:  { pos: [0.23, 0.05, 0.03],  target: [0, 0.035, 0.03] },
+      top:    { pos: [0, 0.26, 0.025],    target: [0, 0.0, 0.025] },
+      bottom: { pos: [0, -0.20, 0.025],   target: [0, 0.01, 0.025] }
+    };
+    document.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const v = VIEWS[btn.dataset.view];
+        camera.position.set(...v.pos);
+        controls.target.set(...v.target);
+        controls.update();
+      });
+    });
+
+    // Sliders de articulaciones
+    const slYaw = document.getElementById("sl-yaw");
+    const slBoom = document.getElementById("sl-boom");
+    const slStick = document.getElementById("sl-stick");
+    const slBucket = document.getElementById("sl-bucket");
+    const sync = () => {
+      kin.setJointAngles({
+        turretYawDeg: Number(slYaw.value),
+        boomPitchDeg: Number(slBoom.value),
+        stickPitchDeg: Number(slStick.value),
+        bucketPitchDeg: Number(slBucket.value)
+      });
+      document.getElementById("lbl-yaw").textContent = `${kin.pose.turretYawDeg.toFixed(0)}°`;
+      document.getElementById("lbl-boom").textContent = `${kin.pose.boomPitchDeg.toFixed(0)}°`;
+      document.getElementById("lbl-stick").textContent = `${kin.pose.stickPitchDeg.toFixed(0)}°`;
+      document.getElementById("lbl-bucket").textContent = `${kin.pose.bucketPitchDeg.toFixed(0)}°`;
+      model.applyPose(kin.pose);
+    };
+    [slYaw, slBoom, slStick, slBucket].forEach((el) => el.addEventListener("input", sync));
+
+    document.getElementById("chk-pivots").addEventListener("change", (e) => model.setShowPivots(e.target.checked));
+    document.getElementById("chk-lights").addEventListener("change", (e) => {
+      kin.pose.lightsOn = e.target.checked;
+      model.applyPose(kin.pose);
+    });
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      kin.reset();
+      kin.pose.lightsOn = document.getElementById("chk-lights").checked;
+      slYaw.value = kin.pose.turretYawDeg;
+      slBoom.value = kin.pose.boomPitchDeg;
+      slStick.value = kin.pose.stickPitchDeg;
+      slBucket.value = kin.pose.bucketPitchDeg;
+      sync();
+    });
+
+    // Botones de movimiento continuo (mantener presionado o clic rapido para pulso de 1.5 s)
+    let heldCommand = null;
+    document.querySelectorAll("[data-move]").forEach((btn) => {
+      const cmd = btn.dataset.move;
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        heldCommand = cmd;
+        kin.applyCommand(cmd, 5000);
+      });
+      const release = () => {
+        if (heldCommand === cmd) {
+          heldCommand = null;
+          kin.stopImmediate();
+        }
+      };
+      btn.addEventListener("pointerup", release);
+      btn.addEventListener("pointerleave", release);
+      btn.addEventListener("pointercancel", release);
+    });
+
+    document.getElementById("btn-stop-move").addEventListener("click", () => {
+      heldCommand = null;
+      kin.stopImmediate();
+    });
+
+    const lblPoseLive = document.getElementById("lbl-pose-live");
+    const lblLimitHit = document.getElementById("lbl-limit-hit");
+    const chkFollow = document.getElementById("chk-follow");
+
+    window.addEventListener("resize", () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dtSec = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (kin.isMoving) {
+        const snap = kin.step(dtSec);
+        model.applyPose(snap.pose);
+
+        // Sincronizar deslizadores y telemetria en vivo
+        slYaw.value = Math.round(snap.pose.turretYawDeg);
+        slBoom.value = Math.round(snap.pose.boomPitchDeg);
+        slStick.value = Math.round(snap.pose.stickPitchDeg);
+        slBucket.value = Math.round(snap.pose.bucketPitchDeg);
+        document.getElementById("lbl-yaw").textContent = `${snap.pose.turretYawDeg.toFixed(0)}°`;
+        document.getElementById("lbl-boom").textContent = `${snap.pose.boomPitchDeg.toFixed(0)}°`;
+        document.getElementById("lbl-stick").textContent = `${snap.pose.stickPitchDeg.toFixed(0)}°`;
+        document.getElementById("lbl-bucket").textContent = `${snap.pose.bucketPitchDeg.toFixed(0)}°`;
+
+        if (chkFollow.checked) {
+          controls.target.set(snap.pose.x, 0.035, snap.pose.z + 0.02);
+        }
+      }
+
+      lblPoseLive.textContent =
+        `X: ${(kin.pose.x * 100).toFixed(1)} cm · Z: ${(kin.pose.z * 100).toFixed(1)} cm · Rumbo: ${kin.pose.headingDeg.toFixed(0)}°`;
+      lblLimitHit.textContent = kin.limitHit || "";
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

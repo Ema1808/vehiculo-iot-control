@@ -327,12 +327,15 @@ class App {
     const activePanel = document.getElementById(`subpanel-${st.activeInput}`);
     if (activePanel) activePanel.classList.remove("d-none");
 
-    // Mostrar/atenuar joysticks segun modalidad activa
+    // Mostrar los joysticks UNICAMENTE cuando la entrada activa es JOYSTICK (ocultarlos por completo en Gestos/Giroscopio/IA Voz)
     const joyDrive = document.getElementById("panel-joy-drive");
     const joyAct = document.getElementById("panel-joy-act");
     const joyActive = st.activeInput === INPUT_MODES.JOYSTICK;
     [joyDrive, joyAct].forEach((el) => {
-      if (el) el.classList.toggle("opacity-50", !joyActive);
+      if (el) {
+        el.classList.remove("opacity-50");
+        el.classList.toggle("d-none", !joyActive);
+      }
     });
   }
 

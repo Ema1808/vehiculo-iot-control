@@ -122,7 +122,14 @@ class App {
         left: "GIRAR_CARRO_IZQ",
         right: "GIRAR_CARRO_DER"
       },
-      this.handleJoystickDirection.bind(this)
+      this.handleJoystickDirection.bind(this),
+      {
+        "NEUTRAL": "NEUTRAL",
+        "SUBIR_BRAZO": "SUBIR BRAZO",
+        "BAJAR_BRAZO": "BAJAR BRAZO",
+        "ABRIR_PALA": "GIRO CARRO IZQ",
+        "CERRAR_PALA": "GIRO CARRO DER"
+      }
     );
 
     // 3. Vista de Monitoreo
@@ -377,6 +384,14 @@ class App {
       btnLight.addEventListener("click", () => this.handleToggleLight());
     }
 
+    // Botón Iniciar Prueba de Invitado (Desde la cabina de Control)
+    const btnStartGuest = document.getElementById("btn-start-guest-trial-bar");
+    if (btnStartGuest) {
+      btnStartGuest.addEventListener("click", () => {
+        this.adminView._handleReservarInvitado(1);
+      });
+    }
+
     // Botón refrescar diagnósticos, catálogo e historial
     const btnRefresh = document.getElementById("btn-refresh-status");
     if (btnRefresh) {
@@ -553,6 +568,38 @@ class App {
     const btnAuth = document.getElementById("btn-auth-user");
     const formBox = document.getElementById("auth-form-container");
     const profileBox = document.getElementById("auth-profile-container");
+    const btnNavAdmin = document.getElementById("nav-btn-admin");
+    const lblNavContent = document.getElementById("lbl-nav-admin-content");
+    const guestBanner = document.getElementById("banner-guest-trial");
+
+    const isAdmin = user && (user.rol === "ADMINISTRADOR" || user.rol === "ADMIN");
+    const isGuest = user && user.rol === "INVITADO";
+    const isBuyer = user && (user.rol === "USUARIO" || user.rol === "COMPRADOR");
+
+    // Banner de prueba para Invitado en vista Control
+    if (guestBanner) {
+      if (isGuest) {
+        guestBanner.classList.remove("d-none");
+      } else {
+        guestBanner.classList.add("d-none");
+      }
+    }
+
+    // Adaptación dinámica de la tercera pestaña según el Rol autenticado
+    if (btnNavAdmin) {
+      btnNavAdmin.classList.remove("d-none");
+      if (lblNavContent) {
+        if (isAdmin) {
+          lblNavContent.innerHTML = `<i class="bi bi-shield-lock me-1"></i> Admin`;
+        } else if (isBuyer) {
+          lblNavContent.innerHTML = `<i class="bi bi-truck me-1"></i> Mi Excavadora`;
+        } else if (isGuest) {
+          lblNavContent.innerHTML = `<i class="bi bi-stopwatch me-1"></i> Prueba (3 Min)`;
+        } else {
+          lblNavContent.innerHTML = `<i class="bi bi-person-lock me-1"></i> Portal`;
+        }
+      }
+    }
 
     if (user) {
       const primerNombre = user.nombre_completo.split(" ")[0];
@@ -711,12 +758,26 @@ class App {
       return;
     }
 
+    const friendlyName = {
+      "GIRAR_CARRO_IZQ": "Giro Carro Izquierda",
+      "GIRAR_CARRO_DER": "Giro Carro Derecha",
+      "ABRIR_PALA": "Giro Carro Izquierda",
+      "CERRAR_PALA": "Giro Carro Derecha",
+      "SUBIR_BRAZO": "Subir Brazo",
+      "BAJAR_BRAZO": "Bajar Brazo",
+      "AVANZAR": "Avanzar",
+      "RETROCEDER": "Retroceder",
+      "GIRAR_IZQUIERDA": "Giro Izquierda",
+      "GIRAR_DERECHA": "Giro Derecha",
+      "DETENER": "Detener"
+    }[commandName] || commandName;
+
     try {
       const res = await this.twinSync.submitInputCommand(this.twinSync.activeInput, commandName, { durationMs: 2500 });
       if (res?.accepted) {
         const badge = res.mode === "DEMO" ? "DEMO" : "ACEPTADO";
         const cls = res.mode === "DEMO" ? "bg-info text-dark" : "bg-success";
-        this.statusPanel.setActionMessage(`${res.mode}: ${commandName} (#${res.idComando})`, badge, cls);
+        this.statusPanel.setActionMessage(`${res.mode}: ${friendlyName} (#${res.idComando})`, badge, cls);
       }
     } catch (e) {
       this.statusPanel.setActionMessage(`Fallo: ${e.message}`, "FALLO", "bg-danger");

@@ -602,7 +602,6 @@ class App {
     const gateForm = document.getElementById("gate-form-login");
     const gateErrBox = document.getElementById("gate-login-error");
     const gateBtnSubmit = document.getElementById("btn-gate-login-submit");
-    const gateQuickButtons = Array.from(document.querySelectorAll(".btn-gate-quick-role"));
 
     if (gateForm) {
       gateForm.addEventListener("submit", async (e) => {
@@ -612,24 +611,10 @@ class App {
         await performLogin(email, pass, {
           errBox: gateErrBox,
           btnSubmit: gateBtnSubmit,
-          defaultBtnHtml: `<i class="bi bi-box-arrow-in-right me-1"></i> Entrar al Panel IoT`,
-          extraButtons: gateQuickButtons
+          defaultBtnHtml: `<i class="bi bi-box-arrow-in-right me-1"></i> Iniciar Sesión`
         });
       });
     }
-
-    gateQuickButtons.forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.preventDefault();
-        const email = btn.dataset.email;
-        const pass = btn.dataset.pass;
-        const inpEmail = document.getElementById("gate-input-email");
-        const inpPass = document.getElementById("gate-input-password");
-        if (inpEmail) inpEmail.value = email;
-        if (inpPass) inpPass.value = pass;
-        if (gateForm) gateForm.dispatchEvent(new Event("submit"));
-      });
-    });
 
     // 2. Modal de sesión desde el encabezado (#modal-auth)
     const formLogin = document.getElementById("form-login");
@@ -649,22 +634,6 @@ class App {
       });
     }
 
-    // Botones de acceso rápido del modal
-    document.querySelectorAll(".btn-quick-role").forEach(btn => {
-      btn.addEventListener("click", (e) => {
-        e.preventDefault();
-        const email = btn.dataset.email;
-        const pass = btn.dataset.pass;
-        const inputEmail = document.getElementById("input-email");
-        const inputPass = document.getElementById("input-password");
-        if (inputEmail) inputEmail.value = email;
-        if (inputPass) inputPass.value = pass;
-        if (formLogin) {
-          formLogin.dispatchEvent(new Event("submit"));
-        }
-      });
-    });
-
     // Botón de cierre de sesión (detiene, desarma y vuelve a la pantalla de acceso)
     const btnLogout = document.getElementById("btn-logout");
     if (btnLogout) {
@@ -672,6 +641,8 @@ class App {
         this._stopAuxiliaryInputAdapters();
         await this.twinSync.triggerEmergencyStop("LOGOUT");
         await vehicleService.logout();
+        const gp = document.getElementById("gate-input-password");
+        if (gp) gp.value = "";
         this._closeAuthModal();
         this.updateAuthUI();
         this.adminView.load();

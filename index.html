@@ -22,7 +22,70 @@
     }
   </script>
 </head>
-<body class="d-flex flex-column min-vh-100 bg-dark text-light select-none">
+<body class="d-flex flex-column min-vh-100 bg-dark text-light select-none auth-locked">
+
+  <!-- PANTALLA DE ACCESO OBLIGATORIO AL INGRESAR (ADMIN / COMPRADOR / INVITADO) -->
+  <div id="auth-gate-overlay" class="auth-gate-overlay d-flex align-items-center justify-content-center p-3" role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
+    <div class="auth-gate-card p-4 rounded-4 border border-secondary shadow-lg w-100" style="max-width: 440px;">
+      <div class="text-center mb-3">
+        <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-black border border-warning mb-2" style="width: 56px; height: 56px;">
+          <i class="bi bi-cpu-fill text-warning fs-3"></i>
+        </div>
+        <h2 id="authGateTitle" class="h5 fw-bold mb-1 tracking-wide text-light">EXCAVADORA IoT · 970 TOP</h2>
+        <p class="small text-secondary mb-0">Selecciona tu rol o inicia sesión para acceder a Control, Gemelo Digital 3D y Monitoreo.</p>
+      </div>
+
+      <!-- Acceso Rápido por Rol -->
+      <div class="mb-3">
+        <small class="text-secondary d-block mb-2 font-monospace text-uppercase" style="font-size: 0.7rem;">Acceso rápido por perfil:</small>
+        <div class="row g-2">
+          <div class="col-4">
+            <button type="button" class="btn btn-outline-danger w-100 py-2 d-flex flex-column align-items-center gap-1 btn-gate-quick-role" data-email="admin@iot.com" data-pass="admin123">
+              <i class="bi bi-shield-lock-fill fs-5"></i>
+              <span class="fw-bold" style="font-size: 0.78rem;">Admin</span>
+            </button>
+          </div>
+          <div class="col-4">
+            <button type="button" class="btn btn-outline-primary w-100 py-2 d-flex flex-column align-items-center gap-1 btn-gate-quick-role" data-email="comprador@iot.com" data-pass="comprador123">
+              <i class="bi bi-truck fs-5"></i>
+              <span class="fw-bold" style="font-size: 0.78rem;">Comprador</span>
+            </button>
+          </div>
+          <div class="col-4">
+            <button type="button" class="btn btn-outline-warning w-100 py-2 d-flex flex-column align-items-center gap-1 btn-gate-quick-role" data-email="invitado@iot.com" data-pass="invitado123">
+              <i class="bi bi-person-badge fs-5"></i>
+              <span class="fw-bold" style="font-size: 0.78rem;">Invitado</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex align-items-center gap-2 my-3">
+        <hr class="flex-grow-1 border-secondary m-0">
+        <span class="small text-secondary font-monospace" style="font-size: 0.68rem;">O CON TUS CREDENCIALES</span>
+        <hr class="flex-grow-1 border-secondary m-0">
+      </div>
+
+      <form id="gate-form-login">
+        <div class="mb-2">
+          <label for="gate-input-email" class="form-label small text-secondary mb-1">Correo Electrónico</label>
+          <input type="email" class="form-control form-control-sm bg-black text-light border-secondary" id="gate-input-email" required placeholder="correo@ejemplo.com" autocomplete="username">
+        </div>
+        <div class="mb-3">
+          <label for="gate-input-password" class="form-label small text-secondary mb-1">Contraseña</label>
+          <input type="password" class="form-control form-control-sm bg-black text-light border-secondary" id="gate-input-password" required placeholder="••••••••" autocomplete="current-password">
+        </div>
+        <div id="gate-login-error" class="alert alert-danger py-2 small d-none" role="alert"></div>
+        <button type="submit" class="btn btn-primary w-100 fw-bold py-2" id="btn-gate-login-submit">
+          <i class="bi bi-box-arrow-in-right me-1"></i> Entrar al Panel IoT
+        </button>
+      </form>
+
+      <div class="text-center mt-3 pt-2 border-top border-secondary">
+        <small class="text-secondary d-block" style="font-size: 0.7rem;">Desarrollado por Emanuel González Mayorga · 2026</small>
+      </div>
+    </div>
+  </div>
 
   <!-- ENCABEZADO COMPACTO Y NAVEGACIÓN -->
   <header class="navbar navbar-dark bg-black border-bottom border-secondary py-1 px-2 sticky-top">

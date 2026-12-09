@@ -169,14 +169,13 @@ class App {
   async init() {
     console.log("Iniciando cabina IoT con Gemelo Digital 3D (970 TOP) y Control Multimodal...");
     this._updateVehicleHeader();
-    this.updateAuthUI();
-
-    this._initDigitalTwin();
     this._syncLightSoundUI(this.kinematics.pose.lightsOn, this.kinematics.pose.soundOn);
+
     this._bindGlobalEvents();
     this._bindTwinAndMultimodalEvents();
     this._bindMonitorTwinEvents();
     this._bindAuthEvents();
+    this.updateAuthUI();
     this._setupWebSocket();
     await this._loadInitialData();
     await this.monitoringView.loadAll();
@@ -184,6 +183,7 @@ class App {
   }
 
   _initDigitalTwin() {
+    if (this.twinViewer?.isReady) return;
     const viewport = document.getElementById("twin-viewport");
     if (!viewport) return;
     this.twinViewer = new DigitalTwinViewer(viewport, this.kinematics, {
@@ -568,6 +568,70 @@ class App {
   }
 
   _bindAuthEvents() {
+    const performLogin = async (email, pass, { errBox, btnSubmit, defaultBtnHtml, extraButtons = [] }) => {
+      if (errBox) errBox.classList.add("d-none");
+      if (btnSubmit) {
+        btnSubmit.disabled = true;
+        btnSubmit.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span> Autenticando...`;
+      }
+      extraButtons.forEach((b) => { b.disabled = true; });
+
+      try {
+        const res = await vehicleService.login(email, pass);
+        this.updateAuthUI();
+        this.navigation.switchView("control");
+        this._closeAuthModal();
+        this.adminView.load();
+        wsClient.reconnectWithAuth();
+        this.statusPanel.setActionMessage(`Sesión iniciada: ${res.user.nombre_completo}`, "AUTH OK", "bg-success");
+      } catch (err) {
+        if (errBox) {
+          errBox.textContent = `Error: ${err.message}`;
+          errBox.classList.remove("d-none");
+        }
+      } finally {
+        if (btnSubmit) {
+          btnSubmit.disabled = false;
+          btnSubmit.innerHTML = defaultBtnHtml;
+        }
+        extraButtons.forEach((b) => { b.disabled = false; });
+      }
+    };
+
+    // 1. Pantalla de acceso inicial obligatorio (#auth-gate-overlay)
+    const gateForm = document.getElementById("gate-form-login");
+    const gateErrBox = document.getElementById("gate-login-error");
+    const gateBtnSubmit = document.getElementById("btn-gate-login-submit");
+    const gateQuickButtons = Array.from(document.querySelectorAll(".btn-gate-quick-role"));
+
+    if (gateForm) {
+      gateForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("gate-input-email").value.trim();
+        const pass = document.getElementById("gate-input-password").value.trim();
+        await performLogin(email, pass, {
+          errBox: gateErrBox,
+          btnSubmit: gateBtnSubmit,
+          defaultBtnHtml: `<i class="bi bi-box-arrow-in-right me-1"></i> Entrar al Panel IoT`,
+          extraButtons: gateQuickButtons
+        });
+      });
+    }
+
+    gateQuickButtons.forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        const email = btn.dataset.email;
+        const pass = btn.dataset.pass;
+        const inpEmail = document.getElementById("gate-input-email");
+        const inpPass = document.getElementById("gate-input-password");
+        if (inpEmail) inpEmail.value = email;
+        if (inpPass) inpPass.value = pass;
+        if (gateForm) gateForm.dispatchEvent(new Event("submit"));
+      });
+    });
+
+    // 2. Modal de sesión desde el encabezado (#modal-auth)
     const formLogin = document.getElementById("form-login");
     const errBox = document.getElementById("login-error-msg");
     const btnSubmit = document.getElementById("btn-login-submit");
@@ -577,36 +641,15 @@ class App {
         e.preventDefault();
         const email = document.getElementById("input-email").value.trim();
         const pass = document.getElementById("input-password").value.trim();
-
-        if (errBox) errBox.classList.add("d-none");
-        if (btnSubmit) {
-          btnSubmit.disabled = true;
-          btnSubmit.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span> Autenticando...`;
-        }
-
-        try {
-          const res = await vehicleService.login(email, pass);
-          this.updateAuthUI();
-          this._closeAuthModal();
-          this.adminView.load();
-          wsClient.reconnectWithAuth();
-
-          this.statusPanel.setActionMessage(`Sesión iniciada: ${res.user.nombre_completo}`, "AUTH OK", "bg-success");
-        } catch (err) {
-          if (errBox) {
-            errBox.textContent = `Error: ${err.message}`;
-            errBox.classList.remove("d-none");
-          }
-        } finally {
-          if (btnSubmit) {
-            btnSubmit.disabled = false;
-            btnSubmit.innerHTML = `<i class="bi bi-box-arrow-in-right me-1"></i> Iniciar Sesión`;
-          }
-        }
+        await performLogin(email, pass, {
+          errBox,
+          btnSubmit,
+          defaultBtnHtml: `<i class="bi bi-box-arrow-in-right me-1"></i> Iniciar Sesión`
+        });
       });
     }
 
-    // Botones de acceso rápido para demostración
+    // Botones de acceso rápido del modal
     document.querySelectorAll(".btn-quick-role").forEach(btn => {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
@@ -622,17 +665,19 @@ class App {
       });
     });
 
-    // Botón de cierre de sesión
+    // Botón de cierre de sesión (detiene, desarma y vuelve a la pantalla de acceso)
     const btnLogout = document.getElementById("btn-logout");
     if (btnLogout) {
       btnLogout.addEventListener("click", async () => {
+        this._stopAuxiliaryInputAdapters();
+        await this.twinSync.triggerEmergencyStop("LOGOUT");
         await vehicleService.logout();
-        this.updateAuthUI();
         this._closeAuthModal();
+        this.updateAuthUI();
         this.adminView.load();
         wsClient.reconnectWithAuth();
 
-        this.statusPanel.setActionMessage("Sesión cerrada. Acceso público.", "LOGOUT", "bg-secondary");
+        this.statusPanel.setActionMessage("Sesión cerrada. Inicia sesión para operar.", "LOGOUT", "bg-secondary");
       });
     }
   }
@@ -685,6 +730,19 @@ class App {
     }
 
     if (user) {
+      // Desbloquear la interfaz completa una vez autenticado
+      document.body.classList.remove("auth-locked");
+      const gate = document.getElementById("auth-gate-overlay");
+      if (gate) gate.classList.add("d-none");
+      setTimeout(() => {
+        if (!this.twinViewer?.isReady) {
+          this._initDigitalTwin();
+        } else {
+          this.twinViewer.resume();
+          this.twinViewer.resize();
+        }
+      }, 40);
+
       const primerNombre = user.nombre_completo.split(" ")[0];
       if (lblUserName) lblUserName.textContent = primerNombre;
       if (btnAuth) {
@@ -702,6 +760,13 @@ class App {
         }
       }
     } else {
+      // Bloquear interfaz y exigir selección de acceso (Admin / Comprador / Invitado)
+      document.body.classList.add("auth-locked");
+      const gate = document.getElementById("auth-gate-overlay");
+      if (gate) gate.classList.remove("d-none");
+      this.twinViewer?.pause();
+      this.monTwinViewer?.pause();
+
       if (lblUserName) lblUserName.textContent = "Acceso";
       if (btnAuth) {
         btnAuth.className = "btn btn-sm btn-outline-info d-flex align-items-center gap-1 rounded-pill px-2 py-1";

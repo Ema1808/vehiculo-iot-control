@@ -257,3 +257,27 @@ body {
     height: 210px;
   }
 }
+
+/* ============================================================================
+   PANTALLA DE ACCESO OBLIGATORIO (ADMIN / COMPRADOR / INVITADO)
+   ============================================================================ */
+body.auth-locked > header,
+body.auth-locked > section,
+body.auth-locked > main,
+body.auth-locked > footer {
+  display: none !important;
+}
+
+.auth-gate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: radial-gradient(circle at 50% 18%, #15243d 0%, #070b14 72%);
+  overflow-y: auto;
+}
+
+.auth-gate-card {
+  background: rgba(15, 23, 38, 0.94);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}

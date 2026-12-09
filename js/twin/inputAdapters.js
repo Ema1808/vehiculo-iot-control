@@ -289,8 +289,129 @@ export class VoiceAiInputAdapter {
 }
 
 // ============================================================================
-// 3. ADAPTADOR DE GESTOS / VISION (PRACTICA 5.1 INTEGRADA BAJO DEMANDA)
+// 3. ADAPTADOR DE GESTOS / VISION (PRACTICA 5.1 COMPLETA — 11 COMANDOS RDS)
 // ============================================================================
+function _dist3D(a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dz = (b.z || 0) - (a.z || 0);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+/**
+ * Clasificador biomecánico puro de 21 landmarks MediaPipe (compatible con 1 mano izq o der).
+ * Reglas portadas de CV-GESTURE-LAB (5.1) sin colisiones:
+ *  - Pinza pulgar-índice       -> GIRAR_CARRO_IZQ (ID #7)
+ *  - Meñique extendido         -> GIRAR_CARRO_DER (ID #8)
+ *  - Signo V (índice + medio)  -> LUCES           (ID #25)
+ *  - Pulgar arriba             -> SONIDO          (ID #26)
+ *  - Puño cerrado              -> DETENER         (ID #9)
+ *  - Índice abajo              -> BAJAR_BRAZO     (ID #6)
+ *  - Gesto "L" / Cuernos       -> RETROCEDER      (ID #2)
+ *  - Índice arriba             -> SUBIR_BRAZO     (ID #5)
+ *  - Palma abierta (+ roll)    -> AVANZAR (#1) / GIRAR_IZQUIERDA (#3) / GIRAR_DERECHA (#4)
+ */
+export function classifyHandLandmarks(lm) {
+  if (!lm || lm.length < 21) {
+    return { command: "DETENER", label: "Sin mano: STOP" };
+  }
+
+  const wrist = lm[0];
+  const thumbIp = lm[3];
+  const thumbTip = lm[4];
+  const indexMcp = lm[5];
+  const indexPip = lm[6];
+  const indexTip = lm[8];
+  const middleMcp = lm[9];
+  const middlePip = lm[10];
+  const middleTip = lm[12];
+  const ringMcp = lm[13];
+  const ringPip = lm[14];
+  const ringTip = lm[16];
+  const pinkyMcp = lm[17];
+  const pinkyPip = lm[18];
+  const pinkyTip = lm[20];
+
+  const palmScale = _dist3D(wrist, middleMcp) || 0.1;
+
+  const isExtended = (tip, pip, mcp) => {
+    const distTipWrist = _dist3D(tip, wrist);
+    const distPipWrist = _dist3D(pip, wrist);
+    const distTipMcp = _dist3D(tip, mcp);
+    const upOrSide = (distTipWrist > distPipWrist * 1.08) && (distTipMcp > palmScale * 0.45);
+    const down = (tip.y > pip.y) && (pip.y > mcp.y) && ((tip.y - mcp.y) > palmScale * 0.45);
+    return upOrSide || down;
+  };
+
+  const index = isExtended(indexTip, indexPip, indexMcp);
+  const middle = isExtended(middleTip, middlePip, middleMcp);
+  const ring = isExtended(ringTip, ringPip, ringMcp);
+  const pinky = isExtended(pinkyTip, pinkyPip, pinkyMcp);
+
+  const thumbDistToIndexMcp = _dist3D(thumbTip, indexMcp) / palmScale;
+  const thumb = thumbDistToIndexMcp > 0.60;
+
+  // Distancia normalizada pulgar-índice (Pinza)
+  const pinchNorm = _dist3D(thumbTip, indexTip) / palmScale;
+  const isPinching = pinchNorm < 0.36;
+
+  // Pulgar apuntando claramente hacia arriba por encima del nudillo índice
+  const thumbPointingUp = ((indexMcp.y - thumbTip.y) > (palmScale * 0.35)) && (thumbTip.y < thumbIp.y);
+
+  // Índice extendido rectilíneo hacia abajo
+  const indexPointingDown = (indexTip.y > indexPip.y) && (indexPip.y > indexMcp.y) && ((indexTip.y - indexMcp.y) > palmScale * 0.45);
+
+  // 1. Pinza pulgar-índice = GIRAR_CARRO_IZQ (ID #7)
+  if (isPinching && !middle && !ring && !pinky) {
+    return { command: "GIRAR_CARRO_IZQ", label: "Pinza pulgar-índice → GIRAR_CARRO_IZQ" };
+  }
+
+  // 2. Meñique extendido (solo meñique o shaka con pulgar) = GIRAR_CARRO_DER (ID #8)
+  if (pinky && !index && !middle && !ring) {
+    return { command: "GIRAR_CARRO_DER", label: "Meñique extendido → GIRAR_CARRO_DER" };
+  }
+
+  // 3. Signo V / Victoria (índice + medio extendidos, anular y meñique cerrados) = LUCES (ID #25)
+  if (index && middle && !ring && !pinky) {
+    return { command: "LUCES", label: "Signo V → LUCES" };
+  }
+
+  // 4. Cuatro dedos cerrados: Pulgar arriba = SONIDO (ID #26) | Puño cerrado = DETENER (ID #9)
+  if (!index && !middle && !ring && !pinky) {
+    if (thumbPointingUp) {
+      return { command: "SONIDO", label: "Pulgar arriba → SONIDO" };
+    }
+    return { command: "DETENER", label: "Puño cerrado → DETENER" };
+  }
+
+  // 5. Índice apuntando hacia abajo = BAJAR_BRAZO (ID #6)
+  if (index && !middle && !ring && !pinky && indexPointingDown) {
+    return { command: "BAJAR_BRAZO", label: "Índice abajo → BAJAR_BRAZO" };
+  }
+
+  // 6. Gesto en "L" (pulgar + índice a 90°) o Cuernos (índice + meñique) = RETROCEDER (ID #2)
+  if ((thumb && index && !middle && !ring && !pinky) || (index && pinky && !middle && !ring)) {
+    return { command: "RETROCEDER", label: "Gesto L → RETROCEDER" };
+  }
+
+  // 7. Solo índice hacia arriba = SUBIR_BRAZO (ID #5)
+  if (index && !middle && !ring && !pinky) {
+    return { command: "SUBIR_BRAZO", label: "Índice arriba → SUBIR_BRAZO" };
+  }
+
+  // 8. Palma abierta (3 o 4 dedos extendidos) = AVANZAR / GIRAR_IZQUIERDA / GIRAR_DERECHA
+  if (index && middle && ring) {
+    const vx = middleMcp.x - wrist.x;
+    const vy = -(middleMcp.y - wrist.y);
+    const tiltAngle = Math.atan2(vx, vy);
+    if (tiltAngle > 0.38) return { command: "GIRAR_IZQUIERDA", label: "Palma izq → GIRAR_IZQUIERDA" };
+    if (tiltAngle < -0.38) return { command: "GIRAR_DERECHA", label: "Palma der → GIRAR_DERECHA" };
+    return { command: "AVANZAR", label: "Palma abierta → AVANZAR" };
+  }
+
+  return { command: "DETENER", label: "Reposo → DETENER" };
+}
+
 export class GestureInputAdapter {
   constructor({ videoEl, onCommand, onStatus }) {
     this.videoEl = videoEl;
@@ -302,6 +423,7 @@ export class GestureInputAdapter {
     this._rafId = null;
     this.lastCommand = "DETENER";
     this.pendingCmd = "DETENER";
+    this.pendingLabel = "Reposo";
     this.pendingStart = 0;
   }
 
@@ -334,7 +456,7 @@ export class GestureInputAdapter {
       }
 
       this.isActive = true;
-      this.onStatus?.("Visión activa: Palma=Avanzar · L=Retroceder · Índice=Brazo · Puño=STOP");
+      this.onStatus?.("Visión activa — muestra un gesto frente a la cámara.");
       this._detectLoop();
       return true;
     } catch (err) {
@@ -354,32 +476,12 @@ export class GestureInputAdapter {
     }
     if (this.videoEl) this.videoEl.srcObject = null;
     this.lastCommand = "DETENER";
+    this.pendingCmd = "DETENER";
     this.onStatus?.("Cámara de gestos detenida.");
   }
 
   _classifyHand(lm) {
-    const ext = (tip, pip) => lm[tip].y < lm[pip].y - 0.03;
-    const index = ext(8, 6);
-    const middle = ext(12, 10);
-    const ring = ext(16, 14);
-    const pinky = ext(20, 18);
-    const thumb = Math.abs(lm[4].x - lm[2].x) > 0.05;
-
-    // Puño cerrado = DETENER exclusivo (regla validada en 5.1)
-    if (!index && !middle && !ring && !pinky && !thumb) return "DETENER";
-    // Gesto en "L" (pulgar + indice) = RETROCEDER unico (regla validada en 5.1)
-    if (thumb && index && !middle && !ring && !pinky) return "RETROCEDER";
-    // Palma abierta = AVANZAR o giro segun inclinacion
-    if (index && middle && ring && pinky) {
-      const dx = lm[9].x - lm[0].x;
-      if (dx < -0.09) return "GIRAR_DERECHA";
-      if (dx > 0.09) return "GIRAR_IZQUIERDA";
-      return "AVANZAR";
-    }
-    // Solo indice arriba / abajo = SUBIR / BAJAR BRAZO
-    if (index && !middle && !ring && !pinky) return "SUBIR_BRAZO";
-    if (!index && !middle && !ring && !pinky && lm[8].y > lm[5].y + 0.05) return "BAJAR_BRAZO";
-    return "DETENER";
+    return classifyHandLandmarks(lm);
   }
 
   _detectLoop() {
@@ -388,15 +490,21 @@ export class GestureInputAdapter {
     if (!this.videoEl || this.videoEl.readyState < 2 || !this.handLandmarker) return;
 
     const res = this.handLandmarker.detectForVideo(this.videoEl, performance.now());
-    const cmd = res?.landmarks?.length ? this._classifyHand(res.landmarks[0]) : "DETENER";
+    const detected = res?.landmarks?.length
+      ? this._classifyHand(res.landmarks[0])
+      : { command: "DETENER", label: "Sin mano: STOP" };
+    const cmd = detected.command;
     const now = performance.now();
+
     if (cmd !== this.pendingCmd) {
       this.pendingCmd = cmd;
+      this.pendingLabel = detected.label;
       this.pendingStart = now;
       return;
     }
-    if (now - this.pendingStart >= 300 && cmd !== this.lastCommand) {
+    if (now - this.pendingStart >= 250 && cmd !== this.lastCommand) {
       this.lastCommand = cmd;
+      this.onStatus?.(`Gesto activo: ${this.pendingLabel}`);
       this.onCommand?.(INPUT_MODES.GESTOS, cmd, { durationMs: 2500 });
     }
   }

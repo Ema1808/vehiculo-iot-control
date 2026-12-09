@@ -5,6 +5,7 @@
 
 import { ExcavatorKinematics } from "../js/twin/excavatorKinematics.js";
 import { TwinSyncController, INPUT_MODES, OP_MODES } from "../js/twin/twinSyncController.js";
+import { classifyHandLandmarks } from "../js/twin/inputAdapters.js";
 
 const results = [];
 function assert(name, condition, details = "") {
@@ -169,6 +170,113 @@ async function run() {
       "8. Rutina DEMO_MOVIMIENTO anima el gemelo 3D en DEMO Local (sin fallo por desfase horario) y detiene en DEMO_FIN",
       step1.applied && active1 === "AVANZAR" && step2.applied && active2 === "SUBIR_BRAZO" && kin.activeCommand === "DETENER",
       `s1=${step1.applied}/${active1}, s2=${step2.applied}/${active2}, end=${kin.activeCommand}`
+    );
+  }
+
+  // 9. Clasificador de gestos reconoce los 11 comandos RDS (Pinza, Meñique, Signo V, Pulgar arriba, etc.)
+  {
+    const s = 0.15;
+    const ox = 0.5;
+    const oy = 0.70;
+    const baseOpen = () => {
+      const lm = [];
+      lm[0] = { x: ox, y: oy, z: 0 };
+      lm[1] = { x: ox - s * 0.25, y: oy - s * 0.20, z: -0.01 };
+      lm[2] = { x: ox - s * 0.48, y: oy - s * 0.35, z: -0.02 };
+      lm[3] = { x: ox - s * 0.65, y: oy - s * 0.55, z: -0.03 };
+      lm[4] = { x: ox - s * 0.78, y: oy - s * 0.72, z: -0.04 };
+      lm[5] = { x: ox - s * 0.30, y: oy - s * 0.75, z: 0 };
+      lm[6] = { x: ox - s * 0.30, y: oy - s * 1.05, z: -0.01 };
+      lm[7] = { x: ox - s * 0.30, y: oy - s * 1.30, z: -0.02 };
+      lm[8] = { x: ox - s * 0.30, y: oy - s * 1.55, z: -0.03 };
+      lm[9] = { x: ox, y: oy - s * 0.80, z: 0 };
+      lm[10] = { x: ox, y: oy - s * 1.15, z: -0.01 };
+      lm[11] = { x: ox, y: oy - s * 1.40, z: -0.02 };
+      lm[12] = { x: ox, y: oy - s * 1.65, z: -0.03 };
+      lm[13] = { x: ox + s * 0.28, y: oy - s * 0.74, z: 0 };
+      lm[14] = { x: ox + s * 0.28, y: oy - s * 1.05, z: -0.01 };
+      lm[15] = { x: ox + s * 0.28, y: oy - s * 1.28, z: -0.02 };
+      lm[16] = { x: ox + s * 0.28, y: oy - s * 1.50, z: -0.03 };
+      lm[17] = { x: ox + s * 0.50, y: oy - s * 0.65, z: 0 };
+      lm[18] = { x: ox + s * 0.50, y: oy - s * 0.88, z: -0.01 };
+      lm[19] = { x: ox + s * 0.50, y: oy - s * 1.08, z: -0.02 };
+      lm[20] = { x: ox + s * 0.50, y: oy - s * 1.28, z: -0.03 };
+      return lm;
+    };
+    const fist = () => {
+      const lm = baseOpen();
+      lm[6] = { x: lm[5].x, y: oy - s * 0.95, z: 0.03 };
+      lm[7] = { x: lm[5].x, y: oy - s * 0.85, z: 0.05 };
+      lm[8] = { x: lm[5].x, y: oy - s * 0.45, z: 0.06 };
+      lm[10] = { x: lm[9].x, y: oy - s * 1.00, z: 0.03 };
+      lm[11] = { x: lm[9].x, y: oy - s * 0.90, z: 0.05 };
+      lm[12] = { x: lm[9].x, y: oy - s * 0.45, z: 0.06 };
+      lm[14] = { x: lm[13].x, y: oy - s * 0.95, z: 0.03 };
+      lm[15] = { x: lm[13].x, y: oy - s * 0.85, z: 0.05 };
+      lm[16] = { x: lm[13].x, y: oy - s * 0.45, z: 0.06 };
+      lm[18] = { x: lm[17].x, y: oy - s * 0.85, z: 0.03 };
+      lm[19] = { x: lm[17].x, y: oy - s * 0.75, z: 0.05 };
+      lm[20] = { x: lm[17].x, y: oy - s * 0.40, z: 0.06 };
+      lm[2] = { x: ox - s * 0.20, y: oy - s * 0.40, z: 0.04 };
+      lm[3] = { x: ox - s * 0.25, y: oy - s * 0.65, z: 0.06 };
+      lm[4] = { x: lm[6].x - 0.01, y: lm[6].y, z: 0.08 };
+      return lm;
+    };
+    const pinch = () => {
+      const lm = fist();
+      const pt = { x: ox - s * 0.40, y: oy - s * 1.00, z: 0 };
+      lm[4] = { ...pt };
+      lm[8] = { ...pt };
+      return lm;
+    };
+    const pinky = () => {
+      const lm = fist();
+      lm[18] = { x: ox + s * 0.50, y: oy - s * 0.88, z: -0.01 };
+      lm[19] = { x: ox + s * 0.50, y: oy - s * 1.08, z: -0.02 };
+      lm[20] = { x: ox + s * 0.50, y: oy - s * 1.28, z: -0.03 };
+      return lm;
+    };
+    const victory = () => {
+      const lm = fist();
+      lm[6] = { x: lm[5].x - s * 0.10, y: oy - s * 1.05, z: -0.01 };
+      lm[8] = { x: lm[5].x - s * 0.30, y: oy - s * 1.55, z: -0.03 };
+      lm[10] = { x: lm[9].x + s * 0.10, y: oy - s * 1.15, z: -0.01 };
+      lm[12] = { x: lm[9].x + s * 0.30, y: oy - s * 1.65, z: -0.03 };
+      return lm;
+    };
+    const thumbsUp = () => {
+      const lm = fist();
+      lm[2] = { x: ox - s * 0.30, y: oy - s * 0.50, z: 0 };
+      lm[3] = { x: ox - s * 0.30, y: oy - s * 0.85, z: 0 };
+      lm[4] = { x: ox - s * 0.30, y: oy - s * 1.20, z: 0 };
+      return lm;
+    };
+    const lGesture = () => {
+      const lm = fist();
+      lm[6] = { x: lm[5].x, y: oy - s * 1.05, z: -0.01 };
+      lm[8] = { x: lm[5].x, y: oy - s * 1.55, z: -0.03 };
+      lm[4] = { x: ox - s * 0.85, y: oy - s * 0.32, z: 0 };
+      return lm;
+    };
+
+    const rPinch = classifyHandLandmarks(pinch()).command;
+    const rPinky = classifyHandLandmarks(pinky()).command;
+    const rV = classifyHandLandmarks(victory()).command;
+    const rThumb = classifyHandLandmarks(thumbsUp()).command;
+    const rFist = classifyHandLandmarks(fist()).command;
+    const rL = classifyHandLandmarks(lGesture()).command;
+    const rOpen = classifyHandLandmarks(baseOpen()).command;
+
+    assert(
+      "9. Gestos reconocen Pinza(CARRO_IZQ), Meñique(CARRO_DER), Signo V(LUCES), Pulgar(SONIDO), Puño(STOP), L(RETROCEDER) y Palma(AVANZAR)",
+      rPinch === "GIRAR_CARRO_IZQ" &&
+      rPinky === "GIRAR_CARRO_DER" &&
+      rV === "LUCES" &&
+      rThumb === "SONIDO" &&
+      rFist === "DETENER" &&
+      rL === "RETROCEDER" &&
+      rOpen === "AVANZAR",
+      `pinch=${rPinch}, pinky=${rPinky}, v=${rV}, thumb=${rThumb}, fist=${rFist}, L=${rL}, open=${rOpen}`
     );
   }
 

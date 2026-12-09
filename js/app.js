@@ -172,6 +172,7 @@ class App {
     this.updateAuthUI();
 
     this._initDigitalTwin();
+    this._syncLightSoundUI(this.kinematics.pose.lightsOn, this.kinematics.pose.soundOn);
     this._bindGlobalEvents();
     this._bindTwinAndMultimodalEvents();
     this._bindMonitorTwinEvents();
@@ -241,23 +242,25 @@ class App {
 
     // Controles del adaptador de Gestos (5.1)
     document.getElementById("btn-gesture-toggle")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
       if (this.gestureAdapter.isActive) {
         this.gestureAdapter.stop();
-        e.currentTarget.textContent = "Activar Cámara";
+        btn.textContent = "Activar Cámara";
       } else {
         const ok = await this.gestureAdapter.start();
-        if (ok) e.currentTarget.textContent = "Detener Cámara";
+        if (ok) btn.textContent = "Detener Cámara";
       }
     });
 
     // Controles del adaptador de Giroscopio IMU (5.2)
     document.getElementById("btn-gyro-toggle")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
       if (this.gyroAdapter.isActive) {
         this.gyroAdapter.stop();
-        e.currentTarget.textContent = "Activar IMU";
+        btn.textContent = "Activar IMU";
       } else {
         const ok = await this.gyroAdapter.start();
-        if (ok) e.currentTarget.textContent = "Detener IMU";
+        if (ok) btn.textContent = "Detener IMU";
       }
     });
     document.getElementById("btn-gyro-cal")?.addEventListener("click", () => this.gyroAdapter.calibrate());
@@ -409,6 +412,44 @@ class App {
     if (el) el.textContent = meta.detail || "";
     const badge = document.getElementById("twin-pose-badge");
     if (badge && meta.poseLabel) badge.textContent = meta.poseLabel;
+    if (meta.kinematics?.pose) {
+      this._syncLightSoundUI(meta.kinematics.pose.lightsOn, meta.kinematics.pose.soundOn);
+    }
+  }
+
+  _syncLightSoundUI(lightsOn, soundOn) {
+    if (typeof lightsOn === "boolean" && lightsOn !== this.isLightOn) {
+      this.isLightOn = lightsOn;
+      const btn = document.getElementById("btn-toggle-light");
+      const icon = document.getElementById("icon-light");
+      const lbl = document.getElementById("lbl-light-status");
+      if (this.isLightOn) {
+        if (btn) btn.className = "btn btn-warning text-dark flex-fill py-1 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-glow-amber";
+        if (icon) icon.className = "bi bi-lightbulb-fill fs-6";
+        if (lbl) lbl.textContent = "Luz: ON";
+      } else {
+        if (btn) btn.className = "btn btn-outline-warning flex-fill py-1 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-sm";
+        if (icon) icon.className = "bi bi-lightbulb fs-6";
+        if (lbl) lbl.textContent = "Luz: OFF";
+      }
+    }
+    if (typeof soundOn === "boolean" && soundOn !== this.isSoundOn) {
+      this.isSoundOn = soundOn;
+      const btn = document.getElementById("btn-toggle-sound");
+      const icon = document.getElementById("icon-sound");
+      const lbl = document.getElementById("lbl-sound-status");
+      if (this.isSoundOn) {
+        this._startEngineAudio();
+        if (btn) btn.className = "btn btn-info text-dark flex-fill py-1 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-glow-cyan";
+        if (icon) icon.className = "bi bi-volume-up-fill fs-6";
+        if (lbl) lbl.textContent = "Sonido: ON";
+      } else {
+        this._stopEngineAudio();
+        if (btn) btn.className = "btn btn-outline-info flex-fill py-1 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-sm";
+        if (icon) icon.className = "bi bi-volume-mute-fill fs-6";
+        if (lbl) lbl.textContent = "Sonido: OFF";
+      }
+    }
   }
 
   _renderVoiceProposal(prop, execResult = null) {
@@ -483,25 +524,6 @@ class App {
   }
 
   handleToggleSound() {
-    this.isSoundOn = !this.isSoundOn;
-    const btn = document.getElementById("btn-toggle-sound");
-    const icon = document.getElementById("icon-sound");
-    const lbl = document.getElementById("lbl-sound-status");
-
-    if (this.isSoundOn) {
-      this._startEngineAudio();
-      if (btn) btn.className = "btn btn-info text-dark flex-fill py-1 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-glow-cyan";
-      if (icon) icon.className = "bi bi-volume-up-fill fs-6";
-      if (lbl) lbl.textContent = "Sonido: ON";
-      this.statusPanel.setActionMessage("Sonido de motor activado", "SONIDO ON", "bg-info text-dark");
-    } else {
-      this._stopEngineAudio();
-      if (btn) btn.className = "btn btn-outline-info flex-fill py-1 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-sm";
-      if (icon) icon.className = "bi bi-volume-mute-fill fs-6";
-      if (lbl) lbl.textContent = "Sonido: OFF";
-      this.statusPanel.setActionMessage("Sonido desactivado", "SONIDO OFF", "bg-secondary");
-    }
-
     this.handleCommandName("SONIDO");
   }
 
@@ -542,23 +564,6 @@ class App {
   }
 
   handleToggleLight() {
-    this.isLightOn = !this.isLightOn;
-    const btn = document.getElementById("btn-toggle-light");
-    const icon = document.getElementById("icon-light");
-    const lbl = document.getElementById("lbl-light-status");
-
-    if (this.isLightOn) {
-      if (btn) btn.className = "btn btn-warning text-dark flex-fill py-1 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-glow-amber";
-      if (icon) icon.className = "bi bi-lightbulb-fill fs-6";
-      if (lbl) lbl.textContent = "Luz: ON";
-      this.statusPanel.setActionMessage("Faros LED encendidos", "LUZ ON", "bg-warning text-dark");
-    } else {
-      if (btn) btn.className = "btn btn-outline-warning flex-fill py-1 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-sm";
-      if (icon) icon.className = "bi bi-lightbulb fs-6";
-      if (lbl) lbl.textContent = "Luz: OFF";
-      this.statusPanel.setActionMessage("Faros LED apagados", "LUZ OFF", "bg-secondary");
-    }
-
     this.handleCommandName("LUCES");
   }
 

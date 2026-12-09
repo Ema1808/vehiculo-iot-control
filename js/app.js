@@ -76,10 +76,27 @@ class App {
     });
 
     this.voiceAdapter = new VoiceAiInputAdapter({
-      onProposal: (prop) => {
-        this.twinSync.receiveVoiceProposal(prop);
+      onProposal: async (prop) => {
+        const evaluated = this.twinSync.receiveVoiceProposal(prop);
         const st = document.getElementById("lbl-voice-status");
-        if (st) st.textContent = prop.valido ? `Propuesta lista (${prop.proveedor}): confirma o cancela.` : `Rechazada: ${prop.motivo}`;
+        if (!evaluated || !evaluated.valido) {
+          this._renderVoiceProposal(null);
+          if (st) st.textContent = `Rechazada: ${evaluated?.motivo || prop?.motivo || "Comando no válido"}`;
+          return;
+        }
+
+        try {
+          const res = await this.twinSync.confirmVoiceProposal();
+          this._renderVoiceProposal(evaluated, res);
+          if (st) {
+            st.textContent = res?.accepted
+              ? `Ejecutado automáticamente (${prop.proveedor}): ${evaluated.nombre_comando} [ID #${evaluated.id_comando}]`
+              : `Detectado (${evaluated.nombre_comando}) · Bloqueado: ${res?.reason || "REAL desarmado"}`;
+          }
+        } catch (err) {
+          this._renderVoiceProposal(evaluated, { accepted: false, reason: err.message });
+          if (st) st.textContent = `Error al ejecutar voz: ${err.message}`;
+        }
       },
       onStatus: (msg) => {
         const st = document.getElementById("lbl-voice-status");
@@ -254,7 +271,7 @@ class App {
       btnDeadMan.addEventListener("contextmenu", (e) => e.preventDefault());
     }
 
-    // Controles del adaptador de IA por Voz (5.3 con confirmación explícita)
+    // Controles del adaptador de IA por Voz (5.3 con ejecución directa tras validación)
     const inpToken = document.getElementById("inp-voice-token");
     if (inpToken) inpToken.value = this.voiceAdapter.token;
     inpToken?.addEventListener("change", (e) => this.voiceAdapter.configure({ token: e.target.value }));
@@ -267,17 +284,6 @@ class App {
         provider: document.getElementById("sel-voice-provider")?.value || "groq"
       });
       await this.voiceAdapter.toggleRecording();
-    });
-    document.getElementById("btn-voice-confirm")?.addEventListener("click", async () => {
-      try {
-        await this.twinSync.confirmVoiceProposal();
-      } catch (err) {
-        const st = document.getElementById("lbl-voice-status");
-        if (st) st.textContent = err.message;
-      }
-    });
-    document.getElementById("btn-voice-cancel")?.addEventListener("click", () => {
-      this.twinSync.cancelVoiceProposal();
     });
 
     // Seguridad: ocultar pantalla detiene y desarma REAL
@@ -405,15 +411,25 @@ class App {
     if (badge && meta.poseLabel) badge.textContent = meta.poseLabel;
   }
 
-  _renderVoiceProposal(prop) {
+  _renderVoiceProposal(prop, execResult = null) {
     const box = document.getElementById("box-voice-proposal");
     const txt = document.getElementById("lbl-voice-proposal-text");
+    const badge = document.getElementById("badge-voice-exec");
     if (!box || !txt) return;
     if (!prop || !prop.valido) {
       box.classList.add("d-none");
       return;
     }
-    txt.textContent = `"${prop.transcripcion}" → ${prop.nombre_comando} [ID #${prop.id_comando}] (${prop.duracion_ms} ms)`;
+    txt.textContent = `"${prop.transcripcion}" → ${prop.nombre_comando} [ID #${prop.id_comando}] (${prop.duracion_ms || 1500} ms)`;
+    if (badge) {
+      if (execResult && execResult.accepted === false) {
+        badge.textContent = execResult.reason === "REAL_DESARMADO" ? "REAL desarmado" : "Bloqueado";
+        badge.className = "badge bg-warning text-dark font-monospace";
+      } else {
+        badge.textContent = execResult?.mode === "REAL" ? "Enviado (REAL)" : "Ejecutado";
+        badge.className = "badge bg-success font-monospace";
+      }
+    }
     box.classList.remove("d-none");
   }
 

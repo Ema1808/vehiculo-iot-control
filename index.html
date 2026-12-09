@@ -227,7 +227,7 @@
                 <small id="lbl-gyro-status" class="text-secondary d-block mt-1" style="font-size: 0.66rem;">Sensores inactivos.</small>
               </div>
 
-              <!-- Subpanel IA POR VOZ (5.3 con confirmación explícita en CONTROL) -->
+              <!-- Subpanel IA POR VOZ (5.3 con ejecución directa tras validación de catálogo) -->
               <div id="subpanel-VOZ_IA" class="input-subpanel d-none p-2 mt-1 rounded bg-black border border-secondary font-monospace">
                 <div class="row g-1 align-items-center mb-2">
                   <div class="col-12 col-sm-5">
@@ -245,14 +245,11 @@
                     <input id="inp-voice-token" type="password" class="form-control form-control-sm bg-dark text-light border-secondary" placeholder="VOICE_API_TOKEN">
                   </div>
                 </div>
-                <div id="lbl-voice-status" class="text-secondary small mb-1" style="font-size: 0.7rem;">Servicio: /ai-voice · La IA propone y exige confirmación.</div>
+                <div id="lbl-voice-status" class="text-secondary small mb-1" style="font-size: 0.7rem;">Servicio: /ai-voice · Ejecuta automáticamente comandos válidos del catálogo.</div>
                 <div id="box-voice-proposal" class="d-none p-2 rounded bg-dark border border-info">
-                  <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-1">
+                  <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
                     <span id="lbl-voice-proposal-text" class="text-light small fw-bold">--</span>
-                    <div class="d-flex gap-1">
-                      <button id="btn-voice-confirm" type="button" class="btn btn-xs btn-success fw-bold">Confirmar</button>
-                      <button id="btn-voice-cancel" type="button" class="btn btn-xs btn-outline-danger">Cancelar</button>
-                    </div>
+                    <span id="badge-voice-exec" class="badge bg-success font-monospace">Ejecutado</span>
                   </div>
                 </div>
               </div>

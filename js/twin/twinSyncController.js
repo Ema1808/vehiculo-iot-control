@@ -64,13 +64,16 @@ export class TwinSyncController {
     this.transport = transport; // { enviarMovimiento(idComando, origen, vehicleId) }
 
     this.vehicleId = Number(options.vehicleId ?? 1);
-    this.opMode = OP_MODES.DEMO; // DEMO local por defecto (sin escritura fisica)
-    this.isRealArmed = false;    // REAL siempre inicia desarmado
+    this.opMode = options.initialOpMode === OP_MODES.REAL ? OP_MODES.REAL : OP_MODES.DEMO;
+    this.isRealArmed = false;    // REAL siempre inicia desarmado hasta validar WSS
     this.watchdogConfirmed = Boolean(options.watchdogConfirmed ?? false);
+    this.autoArmOnWsOnline = Boolean(options.autoArmOnWsOnline ?? false);
+    this.userManuallyDisarmed = false;
     this.activeInput = INPUT_MODES.JOYSTICK;
 
     this.wsOnline = false;
     this.isSending = false;
+    this._autoStopTimer = null;
     this.pendingVoiceProposal = null;
     this.proposalTtlMs = options.proposalTtlMs ?? 15000;
 
@@ -83,8 +86,8 @@ export class TwinSyncController {
     this.lastEventMeta = {
       stage: "ESPERA",
       command: "DETENER",
-      poseLabel: "Simulación DEMO local",
-      detail: "Listo en modo DEMO local"
+      poseLabel: this.opMode === OP_MODES.REAL ? "REAL · Esperando WSS ESP32" : "Simulación DEMO local",
+      detail: this.opMode === OP_MODES.REAL ? "Conectando con AWS/ESP32..." : "Listo en modo DEMO local"
     };
 
     // Callbacks
@@ -118,6 +121,23 @@ export class TwinSyncController {
     if (wasOnline && !this.wsOnline) {
       // Perdida WSS: desarme, parada visual, solicitud STOP si hay HTTP y sin replay
       this.handleWsDisconnect();
+    } else if (
+      this.wsOnline &&
+      this.opMode === OP_MODES.REAL &&
+      this.watchdogConfirmed &&
+      this.autoArmOnWsOnline &&
+      !this.userManuallyDisarmed &&
+      !this.isRealArmed
+    ) {
+      this.isRealArmed = true;
+      this.lastEventMeta = {
+        stage: "REAL_ARMADO",
+        command: "DETENER",
+        poseLabel: "REAL · Conectado a ESP32",
+        detail: "WSS activo: modo REAL armado y listo para ESP32"
+      };
+      this._emitState();
+      this._emitTelemetry();
     } else {
       this._emitState();
     }
@@ -132,14 +152,22 @@ export class TwinSyncController {
 
     await this.triggerEmergencyStop("CAMBIO_MODO_OPERATIVO");
     this.opMode = nextMode;
-    this.isRealArmed = false; // Siempre desarmado al entrar a REAL
+    this.userManuallyDisarmed = false;
+    this.isRealArmed = Boolean(
+      nextMode === OP_MODES.REAL &&
+      this.autoArmOnWsOnline &&
+      this.watchdogConfirmed &&
+      this.wsOnline
+    );
     this.lastEventMeta = {
-      stage: nextMode === OP_MODES.DEMO ? "DEMO" : "REAL_DESARMADO",
+      stage: nextMode === OP_MODES.DEMO ? "DEMO" : (this.isRealArmed ? "REAL_ARMADO" : "REAL_DESARMADO"),
       command: "DETENER",
-      poseLabel: nextMode === OP_MODES.DEMO ? "Simulación DEMO local" : "Pose estimada (sin sensores físicos)",
+      poseLabel: nextMode === OP_MODES.DEMO
+        ? "Simulación DEMO local"
+        : (this.isRealArmed ? "REAL · Conectado a ESP32" : "Pose estimada (sin sensores físicos)"),
       detail: nextMode === OP_MODES.DEMO
         ? "Modo DEMO local: sin escritura física ni RDS"
-        : "Modo REAL desarmado: requiere habilitación explícita"
+        : (this.isRealArmed ? "Modo REAL armado y listo para ESP32" : "Modo REAL desarmado: requiere habilitación explícita")
     };
     this._emitState();
     this._emitTelemetry();
@@ -167,7 +195,9 @@ export class TwinSyncController {
     }
 
     this.isRealArmed = next;
+    this.userManuallyDisarmed = !next;
     if (!this.isRealArmed) {
+      this._clearAutoStopTimer();
       this.kinematics.stopImmediate();
       this.cancelVoiceProposal();
     }
@@ -228,7 +258,30 @@ export class TwinSyncController {
       return { accepted: false, reason: "REAL_DESARMADO" };
     }
 
-    return await this._sendRealHttp(idComando, normalized, `CONTROL-TWIN-${sourceInput}`);
+    this._clearAutoStopTimer();
+    const isStop = idComando === 9;
+    const isPulseOnly = idComando === 25 || idComando === 26;
+    const res = await this._sendRealHttp(idComando, normalized, `CONTROL-TWIN-${sourceInput}`, isStop);
+
+    // Para comandos temporizados (Voz IA o sacudida IMU), enviar DETENER automatico al ESP32 al terminar duracion
+    const shouldAutoStop = !isStop && !isPulseOnly && (sourceInput === INPUT_MODES.VOZ_IA || options.autoStop === true);
+    if (res?.accepted && shouldAutoStop) {
+      this._autoStopTimer = setTimeout(() => {
+        this._autoStopTimer = null;
+        if (this.opMode === OP_MODES.REAL) {
+          this._sendRealHttp(9, "DETENER", `CONTROL-TWIN-${sourceInput}-AUTOSTOP`, true).catch(() => {});
+        }
+      }, durationMs);
+    }
+
+    return res;
+  }
+
+  _clearAutoStopTimer() {
+    if (this._autoStopTimer) {
+      clearTimeout(this._autoStopTimer);
+      this._autoStopTimer = null;
+    }
   }
 
   /**
@@ -287,14 +340,18 @@ export class TwinSyncController {
    * Parada prioritaria global (STOP): detiene gemelo 3D al instante y envia DETENER en REAL
    */
   async triggerEmergencyStop(reason = "STOP_PRIORITARIO") {
+    this._clearAutoStopTimer();
     this.cancelVoiceProposal();
     this.kinematics.stopImmediate();
 
     if (this.opMode === OP_MODES.REAL) {
       const wasArmed = this.isRealArmed;
-      this.isRealArmed = false;
-      this._emitState();
-      if (wasArmed || reason === "STOP_PRIORITARIO" || reason === "PERDIDA_WSS") {
+      if (reason === "STOP_PRIORITARIO" || reason === "LOGOUT" || reason === "PERDIDA_WSS" || reason === "PANTALLA_OCULTA") {
+        this.isRealArmed = false;
+        this.userManuallyDisarmed = reason === "STOP_PRIORITARIO";
+        this._emitState();
+      }
+      if (wasArmed || reason === "STOP_PRIORITARIO" || reason === "PERDIDA_WSS" || reason.startsWith("CAMBIO_")) {
         try {
           await this._sendRealHttp(9, "DETENER", "CONTROL-TWIN-STOP", true);
         } catch (err) {
@@ -316,6 +373,7 @@ export class TwinSyncController {
    * Perdida de conexion WSS: desarma REAL, detiene visualmente y solicita STOP via HTTP si existe red
    */
   async handleWsDisconnect() {
+    this._clearAutoStopTimer();
     this.kinematics.stopImmediate();
     this.cancelVoiceProposal();
 

@@ -152,7 +152,7 @@ export class GyroscopeInputAdapter {
         const cmd = st.dir === "UP" ? "SUBIR_BRAZO" : "BAJAR_BRAZO";
         st.phase = "IDLE";
         st.cooldownUntil = now + 800;
-        this.onCommand?.(INPUT_MODES.GIROSCOPIO, cmd, { durationMs: 800 });
+        this.onCommand?.(INPUT_MODES.GIROSCOPIO, cmd, { durationMs: 800, autoStop: true });
       }
     }
   }

@@ -280,6 +280,52 @@ async function run() {
     );
   }
 
+  // 10. Modo REAL ESP32: auto-armado al conectar WSS, DETENER nunca se bloquea y Voz IA envia auto-STOP al ESP32
+  {
+    const sent = [];
+    const kin = new ExcavatorKinematics();
+    const slowTransport = {
+      enviarMovimiento: async (idComando, origen, vehicleId) => {
+        sent.push({ idComando, origen, vehicleId });
+        if (idComando !== 9) {
+          await new Promise((r) => setTimeout(r, 40));
+        }
+        return { ok: true, id_comando: idComando };
+      }
+    };
+    const ctrl = new TwinSyncController(kin, slowTransport, {
+      vehicleId: 1,
+      initialOpMode: OP_MODES.REAL,
+      watchdogConfirmed: true,
+      autoArmOnWsOnline: true
+    });
+    ctrl.setWsOnline(true);
+    const armedAuto = ctrl.isRealArmed === true;
+
+    // Enviar AVANZAR lento y soltar a DETENER mientras AVANZAR sigue en vuelo -> DETENER NO debe perderse
+    const pMove = ctrl.submitInputCommand(INPUT_MODES.JOYSTICK, "AVANZAR");
+    const pStop = ctrl.submitInputCommand(INPUT_MODES.JOYSTICK, "DETENER");
+    await Promise.all([pMove, pStop]);
+    const stopNotDropped = sent.some((s) => s.idComando === 9);
+
+    // Cambiar a VOZ_IA debe mantener REAL armado y auto-detener tras durationMs
+    await ctrl.setActiveInput(INPUT_MODES.VOZ_IA);
+    const stayedArmed = ctrl.isRealArmed === true;
+    const beforeVoiceCount = sent.length;
+    await ctrl.submitInputCommand(INPUT_MODES.VOZ_IA, "RETROCEDER", { durationMs: 120 });
+    await new Promise((r) => setTimeout(r, 180));
+    const voiceSlice = sent.slice(beforeVoiceCount);
+    const voiceSentAndAutoStopped =
+      voiceSlice.some((s) => s.idComando === 2) &&
+      voiceSlice.some((s) => s.idComando === 9 && s.origen.includes("AUTOSTOP"));
+
+    assert(
+      "10. ESP32 REAL: auto-arma con WSS, DETENER nunca se pierde en vuelo y Voz IA envia STOP automatico",
+      armedAuto && stopNotDropped && stayedArmed && voiceSentAndAutoStopped,
+      `armedAuto=${armedAuto}, stopNotDropped=${stopNotDropped}, stayedArmed=${stayedArmed}, voice=${JSON.stringify(voiceSlice)}`
+    );
+  }
+
   let passed = 0;
   console.log("=== PRUEBAS UNITARIAS FASE 2: SINCRONIZACION WSS Y CONTROL MULTIMODAL ===");
   for (const r of results) {

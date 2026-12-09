@@ -177,15 +177,15 @@
               <!-- Control de Modo DEMO (local) vs REAL (desarmado por defecto) -->
               <div class="d-flex align-items-center gap-1 flex-wrap">
                 <div class="btn-group btn-group-sm" role="group" aria-label="Modo operativo DEMO o REAL">
-                  <button id="btn-mode-demo" type="button" class="btn btn-info text-dark fw-bold">DEMO Local</button>
-                  <button id="btn-mode-real" type="button" class="btn btn-outline-success fw-bold">REAL (AWS)</button>
+                  <button id="btn-mode-demo" type="button" class="btn btn-outline-info fw-bold">DEMO Local</button>
+                  <button id="btn-mode-real" type="button" class="btn btn-success fw-bold">REAL (ESP32)</button>
                 </div>
-                <button id="btn-arm-real" type="button" class="btn btn-sm btn-outline-warning fw-bold d-none">
-                  <i class="bi bi-shield-lock me-1"></i> Armar REAL
+                <button id="btn-arm-real" type="button" class="btn btn-sm btn-outline-warning fw-bold">
+                  <i class="bi bi-shield-lock me-1"></i> Armar ESP32
                 </button>
-                <div id="box-watchdog-check" class="form-check form-switch mb-0 ms-1 small font-monospace d-none" title="Confirmación de seguridad requerida antes de armar REAL">
-                  <input class="form-check-input" type="checkbox" id="chk-watchdog-ok">
-                  <label class="form-check-label text-warning" for="chk-watchdog-ok" style="font-size: 0.68rem;">Watchdog / Sin HW OK</label>
+                <div id="box-watchdog-check" class="form-check form-switch mb-0 ms-1 small font-monospace" title="Confirmación de watchdog físico en ESP32">
+                  <input class="form-check-input" type="checkbox" id="chk-watchdog-ok" checked>
+                  <label class="form-check-label text-warning" for="chk-watchdog-ok" style="font-size: 0.68rem;">Watchdog ESP32 OK</label>
                 </div>
               </div>
             </div>

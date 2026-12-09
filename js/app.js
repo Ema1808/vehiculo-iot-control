@@ -42,10 +42,13 @@ class App {
     this.soundOsc = null;
     this.soundGain = null;
 
-    // 0. Gemelo Digital 3D (Fase 1 + Fase 2) y Coordinador Multimodal DEMO/REAL
+    // 0. Gemelo Digital 3D (Fase 1 + Fase 2) y Coordinador Multimodal DEMO/REAL (Conectado a ESP32)
     this.kinematics = new ExcavatorKinematics(EXCAVATOR_SPEC);
     this.twinSync = new TwinSyncController(this.kinematics, vehicleService, {
       vehicleId: CONFIG.VEHICLE_ID,
+      initialOpMode: OP_MODES.REAL,
+      watchdogConfirmed: true,
+      autoArmOnWsOnline: true,
       onStateChange: (st) => this._renderTwinControlState(st),
       onTelemetryChange: (meta) => this._renderTwinTelemetry(meta),
       onVoiceProposalChange: (prop) => this._renderVoiceProposal(prop),
@@ -175,6 +178,16 @@ class App {
     this._bindTwinAndMultimodalEvents();
     this._bindMonitorTwinEvents();
     this._bindAuthEvents();
+    const chkWatch = document.getElementById("chk-watchdog-ok");
+    if (chkWatch) chkWatch.checked = this.twinSync.watchdogConfirmed;
+    this._renderTwinControlState({
+      vehicleId: this.twinSync.vehicleId,
+      opMode: this.twinSync.opMode,
+      isRealArmed: this.twinSync.isRealArmed,
+      watchdogConfirmed: this.twinSync.watchdogConfirmed,
+      activeInput: this.twinSync.activeInput,
+      wsOnline: this.twinSync.wsOnline
+    });
     this.updateAuthUI();
     this._setupWebSocket();
     await this._loadInitialData();
@@ -378,12 +391,14 @@ class App {
     if (btnArm) {
       btnArm.classList.toggle("d-none", isDemo);
       btnArm.className = `btn btn-sm fw-bold ${isDemo ? "d-none" : ""} ${st.isRealArmed ? "btn-danger" : "btn-outline-warning"}`;
-      btnArm.textContent = st.isRealArmed ? "REAL ARMADO (Desarmar)" : "Armar REAL";
+      btnArm.textContent = st.isRealArmed ? "ESP32 ARMADO (Desarmar)" : "Armar ESP32";
     }
     if (boxWatch) boxWatch.classList.toggle("d-none", isDemo);
     if (poseBadge) {
-      poseBadge.textContent = isDemo ? "Simulación DEMO local" : "Pose estimada (sin sensores físicos)";
-      poseBadge.className = `badge font-monospace ${isDemo ? "bg-secondary" : (st.isRealArmed ? "bg-danger" : "bg-warning text-dark")}`;
+      poseBadge.textContent = isDemo
+        ? "Simulación DEMO local"
+        : (st.isRealArmed ? "REAL · ESP32 Conectado (WSS)" : "REAL · Desarmado");
+      poseBadge.className = `badge font-monospace ${isDemo ? "bg-secondary" : (st.isRealArmed ? "bg-success" : "bg-warning text-dark")}`;
     }
 
     // Mostrar solo el subpanel de la entrada activa

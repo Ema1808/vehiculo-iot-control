@@ -189,13 +189,17 @@ export class VoiceAiInputAdapter {
     if (provider) this.provider = provider;
   }
 
+  _getAuthToken() {
+    return this.token || sessionStorage.getItem("iot_auth_token") || "";
+  }
+
   async toggleRecording() {
     if (this.isRecording) {
       this.stopRecording();
       return;
     }
-    if (!this.token) {
-      this.onStatus?.("Ingresa VOICE_API_TOKEN antes de grabar.");
+    if (!this._getAuthToken()) {
+      this.onStatus?.("Inicia sesión en el panel para usar IA por Voz.");
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -259,11 +263,12 @@ export class VoiceAiInputAdapter {
 
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort(), 22000);
+    const authToken = this._getAuthToken();
     try {
       const res = await fetch(`${this.baseUrl}/voice/interpret`, {
         method: "POST",
         signal: ctrl.signal,
-        headers: { Authorization: `Bearer ${this.token}`, Accept: "application/json" },
+        headers: { Authorization: `Bearer ${authToken}`, Accept: "application/json" },
         body: form
       });
       clearTimeout(to);

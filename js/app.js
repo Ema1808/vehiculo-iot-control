@@ -287,16 +287,12 @@ class App {
       btnDeadMan.addEventListener("contextmenu", (e) => e.preventDefault());
     }
 
-    // Controles del adaptador de IA por Voz (5.3 con ejecución directa tras validación)
-    const inpToken = document.getElementById("inp-voice-token");
-    if (inpToken) inpToken.value = this.voiceAdapter.token;
-    inpToken?.addEventListener("change", (e) => this.voiceAdapter.configure({ token: e.target.value }));
+    // Controles del adaptador de IA por Voz (5.3 con ejecución directa usando sesión JWT)
     document.getElementById("sel-voice-provider")?.addEventListener("change", (e) => {
       this.voiceAdapter.configure({ provider: e.target.value });
     });
     document.getElementById("btn-voice-record")?.addEventListener("click", async () => {
       this.voiceAdapter.configure({
-        token: document.getElementById("inp-voice-token")?.value || "",
         provider: document.getElementById("sel-voice-provider")?.value || "groq"
       });
       await this.voiceAdapter.toggleRecording();

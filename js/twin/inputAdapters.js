@@ -165,8 +165,8 @@ export class VoiceAiInputAdapter {
   constructor({ onProposal, onStatus }) {
     this.onProposal = onProposal;
     this.onStatus = onStatus;
-    this.baseUrl = sessionStorage.getItem("voice_ai_url") || "https://vehiculo-iot-excavadora.duckdns.org/ai-voice";
-    this.token = sessionStorage.getItem("voice_ai_token") || "";
+    this.baseUrl = "https://vehiculo-iot-excavadora.duckdns.org/ai-voice";
+    this.token = "";
     this.provider = "groq";
 
     this.isRecording = false;
@@ -180,17 +180,15 @@ export class VoiceAiInputAdapter {
   configure({ baseUrl, token, provider }) {
     if (baseUrl !== undefined) {
       this.baseUrl = baseUrl.trim().replace(/\/+$/, "");
-      sessionStorage.setItem("voice_ai_url", this.baseUrl);
     }
     if (token !== undefined) {
       this.token = token.trim();
-      sessionStorage.setItem("voice_ai_token", this.token);
     }
     if (provider) this.provider = provider;
   }
 
   _getAuthToken() {
-    return this.token || sessionStorage.getItem("iot_auth_token") || "";
+    return sessionStorage.getItem("iot_auth_token") || this.token || "";
   }
 
   async toggleRecording() {
